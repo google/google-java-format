@@ -454,8 +454,9 @@ final class JavadocLexer {
   }
 
   /// Join literal tokens separated by whitespace when breaking between them would change the
-  /// meaning of the comment (for example, placing `@` or a Markdown block marker at the start of a
-  /// wrapped line) or when joining a hyphenated word broken across a line.
+  /// meaning of the comment (for example, placing `@`, a Markdown block marker, or an OpenJDK
+  /// paragraph-ending token at the start of a wrapped line) or when joining a hyphenated word
+  /// broken across a line.
   ///
   /// This method must be called after [#joinAdjacentLiteralsAndAdjacentWhitespace], as it assumes
   /// that adjacent literal tokens and adjacent whitespace tokens (including ignored
@@ -479,7 +480,7 @@ final class JavadocLexer {
           i++;
           while (isSameParagraphWhitespace(input.get(i))
               && input.get(i + 1) instanceof Literal next
-              && couldStartMarkdownBlock(input, i + 1)) {
+              && couldStartMarkdownBlockOrEndParagraph(input, i + 1)) {
             tagText.append(" ").append(next.value());
             i += 2;
           }
@@ -510,12 +511,12 @@ final class JavadocLexer {
           i += 2;
           continue;
         }
-        if (!classicJavadoc && couldStartMarkdownBlock(input, i + 1)) {
+        if (!classicJavadoc && couldStartMarkdownBlockOrEndParagraph(input, i + 1)) {
           /*
-           * In Markdown Javadoc, joining a block-marker literal onto the preceding literal
-           * prevents line wrapping from placing the marker at the start of a continuation line,
-           * where CommonMark would parse it as a list, block quote, heading, code fence,
-           * thematic break, table separator, or HTML block.
+           * In Markdown Javadoc, joining a block-marker or paragraph-ending literal onto the
+           * preceding literal prevents line wrapping from placing it at the start of a continuation
+           * line, where CommonMark would parse it as a new block or OpenJDK's
+           * DocTreeMaker.SentenceBreaker would end the summary paragraph early.
            */
           accumulated.append(" ").append(nextValue);
           i += 2;
@@ -536,19 +537,26 @@ final class JavadocLexer {
     return token instanceof Whitespace whitespace && !hasMultipleNewlines(whitespace.value());
   }
 
-  private static boolean couldStartMarkdownBlock(List<Token> input, int index) {
+  private static boolean couldStartMarkdownBlockOrEndParagraph(List<Token> input, int index) {
     String s = input.get(index).value();
     return switch (s.charAt(0)) {
-      case '>' -> true;
-      case '+' -> s.equals("+");
+      // OpenJDK's DocTreeMaker.SentenceBreaker ends the first-sentence paragraph on
+      // `\n {0,3}[-+*#=_>]`, and its normalizeMarkdown replaces `.` with `-` inside `<...>`,
+      // `[...]`, `(...)`, and `` `...` `` before matching that regex. Pinning any token starting
+      // with these characters avoids truncating method, type, and `@deprecated` summaries (and
+      // leaving unclosed code spans), and also subsumes CommonMark bullet lists (`-`, `+`, `*`),
+      // block quotes (`>`), ATX headings (`#`), setext heading underlines (`-`, `=`), thematic
+      // breaks (`---`, `***`, `___`), and `-`-prefixed GFM table separators.
+      case '-', '+', '*', '#', '=', '_', '>', '.' -> true;
       case '~' -> s.startsWith("~~~");
       case '<' -> MARKDOWN_HTML_BLOCK_START_PATTERN.matcher(s).lookingAt();
-      case '-', ':' -> MARKDOWN_TABLE_SEPARATOR_PATTERN.matcher(s).matches();
+      case ':' -> MARKDOWN_TABLE_SEPARATOR_PATTERN.matcher(s).matches();
       case '|' ->
           s.equals("|")
               ? isFollowedByTableSeparator(input, index)
               : MARKDOWN_TABLE_SEPARATOR_PATTERN.matcher(s).matches();
-      case '*', '_', '=', '#', '0', '1', '`' -> MARKDOWN_BLOCK_MARKER_PATTERN.matcher(s).matches();
+      case '0', '1' -> MARKDOWN_ORDERED_LIST_ITEM_PATTERN.matcher(s).matches();
+      case '`' -> MARKDOWN_BACKTICK_FENCE_PATTERN.matcher(s).matches();
       default -> false;
     };
   }
@@ -814,18 +822,14 @@ final class JavadocLexer {
   private static final Pattern MARKDOWN_HARD_LINE_BREAK_PATTERN = compile("\\\\[ \t]*\n");
   private static final Pattern BACKSLASH_PLUS_CHARACTER_PATTERN = compile("\\\\.");
 
-  // Bullet list `-`, setext heading underlines (`-`, `--`), thematic breaks (`---`), and GFM table
-  // separator tokens (`|-|`, `|---`, `:--`, `--:`, etc.).
+  // GFM table separator tokens (`|-|`, `|---`, `:--`, `--:`, `---`, etc.).
   private static final Pattern MARKDOWN_TABLE_SEPARATOR_PATTERN = compile("[:|-]*-[:|-]*");
 
-  // Whole whitespace-delimited tokens that CommonMark may parse as a block start if placed at the
-  // start of a wrapped line:
-  // - `*+`, `_+`, `=+`: bullet list `*`, thematic breaks, setext heading underlines
-  // - `#{1,6}`: ATX headings
-  // - `0{0,8}1[.)]`: ordered list items (only start number 1 can interrupt a paragraph)
-  // - `` `{3,}[^`]* ``: backtick code fence openers (no subsequent backtick on the same token)
-  private static final Pattern MARKDOWN_BLOCK_MARKER_PATTERN =
-      compile("\\*+|_+|=+|#{1,6}|0{0,8}1[.)]|`{3,}[^`]*");
+  // Ordered list items starting at 1 (only start number 1 can interrupt a paragraph).
+  private static final Pattern MARKDOWN_ORDERED_LIST_ITEM_PATTERN = compile("0{0,8}1[.)]");
+
+  // Backtick code fence openers (three or more backticks with no closing backtick in the token).
+  private static final Pattern MARKDOWN_BACKTICK_FENCE_PATTERN = compile("`{3,}[^`]*");
 
   // CommonMark HTML block types 1-6, which can interrupt a paragraph (type 7 cannot).
   private static final Pattern MARKDOWN_HTML_BLOCK_START_PATTERN =

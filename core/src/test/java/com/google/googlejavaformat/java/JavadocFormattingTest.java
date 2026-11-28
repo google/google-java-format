@@ -3554,12 +3554,12 @@ package com.example;
     String expected =
         """
         class T {
-          /// Returns the index of the first occurrence of the specified target element, or returns a value
-          /// -1 if absent.
+          /// Returns the index of the first occurrence of the specified target element, or returns a
+          /// value -1 if absent.
           void a() {}
 
-          /// Returns the index of the first occurrence of the specified target element, or adds an offset
-          /// +1 if present.
+          /// Returns the index of the first occurrence of the specified target element, or adds an
+          /// offset +1 if present.
           void b() {}
 
           /// Returns the number of elements in the range when the maximum allowed capacity is capped up to
@@ -3570,12 +3570,12 @@ package com.example;
           /// 100. Next line.
           void d() {}
 
-          /// Returns the formatted identifier for the element, which is described in detail at the link
-          /// #method() below.
+          /// Returns the formatted identifier for the element, which is described in detail at the
+          /// link #method() below.
           void e() {}
 
-          /// Returns the value produced by applying the mapping function from the given input argument `x
-          /// -> y` in the stream.
+          /// Returns the value produced by applying the mapping function from the given input argument
+          /// `x -> y` in the stream.
           void f() {}
 
           /// Returns an inline formatted element rendered inside the enclosing paragraph using a simple
@@ -3655,62 +3655,61 @@ package com.example;
     String expected =
         """
         class T {
-          /// Command for local testing: `bazel test --test_strategy=local --nocache_test_results
-          /// --test_arg='--env=QA' //foo/bar:BazTest`
+          /// Command for local testing: `bazel
+          /// test --test_strategy=local --nocache_test_results --test_arg='--env=QA' //foo/bar:BazTest`
           void a() {}
 
-          /// Records failure summary artifacts when pre-run setup (such as `workspace_setup_cli
-          /// --mode=prepare`) throws `cause`.
+          /// Records failure summary artifacts when pre-run setup (such as
+          /// `workspace_setup_cli --mode=prepare`) throws `cause`.
           void b() {}
 
-          /// Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING** search_term
-          /// *name*)).
+          /// Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING**
+          /// search_term *name*)).
           void c() {}
 
-          /// Returns the normalized status value when the input record matches a known condition or
-          /// **nothing** otherwise.
+          /// Returns the normalized status value when the input record matches a known condition
+          /// or **nothing** otherwise.
           void d() {}
 
-          /// Returns the formatted identifier for the element matching the requested search key against
-          /// _name_ below.
+          /// Returns the formatted identifier for the element matching the requested search key
+          /// against _name_ below.
           void e() {}
 
-          /// Returns the internal sentinel key reserved by the runtime for tracking generated metadata
-          /// _internal_id here.
+          /// Returns the internal sentinel key reserved by the runtime for tracking generated
+          /// metadata _internal_id here.
           void f() {}
 
-          /// Evaluates the spreadsheet cell formula expression represented by the canonical example text
-          /// =A1+B1 here.
+          /// Evaluates the spreadsheet cell formula expression represented by the canonical example
+          /// text =A1+B1 here.
           void g() {}
 
-          /// Returns the broad category of attribute type (e.g., bool, unique enum, repeatable enum, url,
-          /// ...).
+          /// Returns the broad category of attribute type (e.g., bool, unique enum, repeatable enum,
+          /// url, ...).
           void h() {}
 
-          /// Generates the certificate chain by interleaving ordered entries `[prod_0, dev_0, prod_1,
-          /// ...]`.
+          /// Generates the certificate chain by interleaving ordered entries `[prod_0, dev_0,
+          /// prod_1, ...]`.
           void i() {}
 
-          /// Convenience helper for `ServiceRegistry.getDefaultInstanceForTesting()
-          /// .useDefaultAuthentication(policy)`.
+          /// Convenience helper for
+          /// `ServiceRegistry.getDefaultInstanceForTesting() .useDefaultAuthentication(policy)`.
           void j() {}
 
           /// Summary.
           ///
-          /// @deprecated Use the replacement option configured via the command line flag
-          ///   --replacement_flag_name instead.
+          /// @deprecated Use the replacement option configured via the command line
+          ///   flag --replacement_flag_name instead.
           @Deprecated
           void k() {}
 
           /// Summary.
           ///
-          /// @deprecated
-          ///   --very_long_flag_name_that_exceeds_the_remaining_line_length_and_would_otherwise_wrap_onto_line_two
+          /// @deprecated --very_long_flag_name_that_exceeds_the_remaining_line_length_and_would_otherwise_wrap_onto_line_two
           @Deprecated
           void l() {}
 
-          /// > Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING** search_term
-          /// > *name*)).
+          /// > Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING**
+          /// > search_term *name*)).
           void m() {}
         }
         """;
