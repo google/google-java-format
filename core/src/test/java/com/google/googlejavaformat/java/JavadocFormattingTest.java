@@ -2675,13 +2675,13 @@ package com.example;
         """;
     // requestBlankLine() in writeTableOpen() inserts a blank line after <li> before <table> when
     // inside a list item. Also, we might prefer to eliminate the blank lines around the table
-    // element and to indent the table contents and close tag at least as far as the open tag.
+    // element.
     String expected =
         """
         /// <ul>
-        ///   <li>
+        /// <li>
         ///
-        ///       <table>
+        /// <table>
         /// <tr><td>Foo</td></tr>
         /// </table>
         ///
@@ -2689,6 +2689,272 @@ package com.example;
         class Test {}
         """;
     doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownHtmlListItemFollowedByParagraph() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Updates:
+          /// <li>A single [Foo]
+          /// <li>One or more [Bar]s
+          ///
+          /// <p>See [Baz] for more details.
+          void m() {}
+
+          /// Updates:
+          /// <li>First item
+          /// <p>Following paragraph without blank line.
+          void n() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Updates:
+          /// <li>A single [Foo]
+          /// <li>One or more [Bar]s
+          ///
+          /// <p>See [Baz] for more details.
+          void m() {}
+
+          /// Updates:
+          /// <li>First item
+          ///
+          /// <p>Following paragraph without blank line.
+          void n() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownHtmlUnorderedAndDefinitionLists() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Intro:
+          /// <ul>
+          ///   <li class="x">First item
+          ///
+          ///   <p>Second paragraph.
+          ///   <li>Second item
+          /// </ul>
+          /// Following text.
+          ///
+          /// <ul>
+          /// text without li
+          /// </ul>
+          ///
+          /// <dl>
+          ///   <dt>Term
+          ///   <dd>Definition
+          ///
+          ///   <p>More details.
+          /// </dl>
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Intro:
+          /// <ul>
+          /// <li class="x">First item
+          ///
+          /// <p>Second paragraph.
+          /// <li>Second item
+          /// </ul>
+          /// Following text.
+          ///
+          /// <ul>
+          /// text without li
+          /// </ul>
+          ///
+          /// <dl>
+          /// <dt>Term
+          /// <dd>Definition
+          ///
+          /// <p>More details.
+          /// </dl>
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownNestedHtmlLists() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Types:
+          /// <li>
+          /// <ol>
+          ///   <li>First
+          ///   <p>Details for first.
+          ///   <li>Second
+          ///   <p>Details for second.
+          /// </ol>
+          void m() {}
+
+          /// Works only if:
+          /// <li>
+          ///   <ul>First condition
+          ///   <ul>Second condition
+          /// </li>
+          ///
+          /// <p>Features:
+          /// <li>
+          ///   <ul>See [Foo].
+          /// </li>
+          void n() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Types:
+          /// <li><ol>
+          /// <li>First
+          ///
+          /// <p>Details for first.
+          /// <li>Second
+          ///
+          /// <p>Details for second.
+          /// </ol>
+          void m() {}
+
+          /// Works only if:
+          /// <li><ul>
+          /// First condition
+          /// <ul>
+          /// Second condition
+          ///
+          /// <p>Features:
+          /// <li><ul>
+          /// See [Foo].
+          void n() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownHtmlListInFooterTag() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @param x values:
+          ///   <ul>
+          ///     <li>one
+          ///     <p>more
+          ///   </ul>
+          /// @param y values: <ul>
+          ///     <li>one [String]
+          ///     <li>two {@link Object}
+          ///     </ul>
+          void m(int x, int y) {}
+        }
+        """;
+    // Note: flattening `<ul>`/`<li>` to the 2-space footer continuation indent prevents indented
+    // code blocks after blank lines (`<p>more`), at the trade-off that `<li>one [String]` starts
+    // a Type 6 HTML block (where `[String]` is literal, while `{@link Object}` still resolves).
+    String expected =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @param x values:
+          ///   <ul>
+          ///   <li>one
+          ///
+          ///   <p>more
+          ///   </ul>
+          /// @param y values:
+          ///   <ul>
+          ///   <li>one [String]
+          ///   <li>two {@link Object}
+          ///   </ul>
+          void m(int x, int y) {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownInlineHtmlListAndFollowingMarkdownLink() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Intro <ul><li>a</ul> trailing words.
+          void m() {}
+
+          /// Updates:
+          /// <li>First item
+          ///
+          /// See [String] for more details.
+          void n() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Intro
+          /// <ul>
+          /// <li>a
+          /// </ul>
+          /// trailing words.
+          void m() {}
+
+          /// Updates:
+          /// <li>First item
+          ///
+          /// See [String] for more details.
+          void n() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownHtmlListInsideMarkdownContainers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - Outer item:
+          ///   <ul>
+          ///   <li>HTML item
+          ///   </ul>
+          ///   <li>Bare HTML li
+          ///   </ul>
+          ///
+          ///   Following paragraph in outer item.
+          ///
+          /// > <ul>
+          /// > <li>Quoted HTML item
+          /// >
+          /// > <p>Quoted paragraph
+          /// > </ul>
+          void m() {}
+
+          /// <li>Bare HTML li
+          ///
+          /// - Markdown item 1
+          /// - Markdown item 2
+          void n() {}
+        }
+        """;
+    doFormatTest(input, input);
   }
 
   @Test
@@ -2927,6 +3193,1368 @@ package com.example;
         class Test {}
         """;
     doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeBulletListMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the number of elements in the given range of the array, which is always equal to `end - start`.
+          void a() {}
+
+          /// Implementations can implement any variation of `#transform()` and must override only a single - depending on config.
+          void b() {}
+
+          /// @param activeCount the 0-based index of the last active id (total active items is `activeCount + 1`)
+          void c(int activeCount) {}
+
+          /// @return a result proto containing all elements for the corresponding namespace and the corpus + keyPrefix
+          void d() {}
+
+          /// Computes the total area of the rectangle, which is always guaranteed to be equal to `widthVal * height`.
+          void e() {}
+
+          /// - Returns the number of elements in the given range of an array, which is always equal to `end - start`.
+          void f() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the number of elements in the given range of the array, which is always equal to
+          /// `end - start`.
+          void a() {}
+
+          /// Implementations can implement any variation of `#transform()` and must override only a
+          /// single - depending on config.
+          void b() {}
+
+          /// @param activeCount the 0-based index of the last active id (total active items is
+          ///   `activeCount + 1`)
+          void c(int activeCount) {}
+
+          /// @return a result proto containing all elements for the corresponding namespace and the
+          ///   corpus + keyPrefix
+          void d() {}
+
+          /// Computes the total area of the rectangle, which is always guaranteed to be equal to
+          /// `widthVal * height`.
+          void e() {}
+
+          /// - Returns the number of elements in the given range of an array, which is always equal to
+          ///   `end - start`.
+          void f() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeBlockQuoteMarker() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if `start > end`.
+          void a() {}
+
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if `start >= end`.
+          void b() {}
+
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if `start >` end.
+          void c() {}
+
+          /// @throws IndexOutOfBoundsException if `fromIndex < 0`, `toIndex > array.length`, or `fromIndex > toIndex`
+          void d() {}
+
+          /// > Throws an exception if the requested indices are out of bounds for an array, i.e., if `start > end`.
+          void e() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if
+          /// `start > end`.
+          void a() {}
+
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if
+          /// `start >= end`.
+          void b() {}
+
+          /// Throws an exception if the requested indices are out of bounds for the array, i.e., if
+          /// `start >` end.
+          void c() {}
+
+          /// @throws IndexOutOfBoundsException if `fromIndex < 0`, `toIndex > array.length`, or
+          ///   `fromIndex > toIndex`
+          void d() {}
+
+          /// > Throws an exception if the requested indices are out of bounds for an array, i.e., if
+          /// > `start > end`.
+          void e() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeHeadingAndOrderedListMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the formatted identifier for the element, which is always prefixed by the section mark # 1 in output.
+          void a() {}
+
+          /// Returns the formatted identifier for the element, which is always prefixed by the heading tag ### title here.
+          void b() {}
+
+          /// When validating the configured options in order, the processor always checks the first option 1. first here.
+          void c() {}
+
+          /// When validating the configured options in order, the processor always checks the first option 1) first here.
+          void d() {}
+
+          /// When validating the configured options in order, the processor always checks the first item 01. first here.
+          void e() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the formatted identifier for the element, which is always prefixed by the section
+          /// mark # 1 in output.
+          void a() {}
+
+          /// Returns the formatted identifier for the element, which is always prefixed by the heading
+          /// tag ### title here.
+          void b() {}
+
+          /// When validating the configured options in order, the processor always checks the first
+          /// option 1. first here.
+          void c() {}
+
+          /// When validating the configured options in order, the processor always checks the first
+          /// option 1) first here.
+          void d() {}
+
+          /// When validating the configured options in order, the processor always checks the first
+          /// item 01. first here.
+          void e() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeSetextHeadingAndThematicBreakMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns true if the computed value of the first argument equals the second argument when value =
+          void a() {}
+
+          /// Returns true if the computed value of the first argument equals the second argument when val == veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void b() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence mark ---
+          void c() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence mark ***
+          void d() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence mark ___
+          void e() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence pattern |-|
+          void f() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence pattern | --- |
+          void g() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence pattern :-- |
+          void h() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns true if the computed value of the first argument equals the second argument when
+          /// value =
+          void a() {}
+
+          /// Returns true if the computed value of the first argument equals the second argument when
+          /// val ==
+          /// veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void b() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence
+          /// mark ---
+          void c() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence
+          /// mark ***
+          void d() {}
+
+          /// Separates the header section from the body section using a standard marker token sequence
+          /// mark ___
+          void e() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence
+          /// pattern |-|
+          void f() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence
+          /// pattern | --- |
+          void g() {}
+
+          /// Separates a header | column from a body section using a standard marker token sequence
+          /// pattern :-- |
+          void h() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeFencedCodeAndHtmlBlockMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the delimiter string used for separating fenced sections in the output, such as `a val ~~~ b`.
+          void a() {}
+
+          /// Returns the delimiter string used for separating fenced sections in the output, such as ````a ``` b````.
+          void b() {}
+
+          /// Returns a formatted snippet showing the nested backtick syntax inside a code span: ```` `foo` ````.
+          void c() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <div>bar</div>`.
+          void d() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <p>bar</p>`.
+          void e() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <!-- comment -->`.
+          void f() {}
+
+          /// Use this helper method when rendering an inline element rather than a full standalone block <div> element.
+          void g() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value </div>`.
+          void h() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <div class="x">`.
+          void i() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <script>x</script>`.
+          void j() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz value <!DOCTYPE html>`.
+          void k() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the delimiter string used for separating fenced sections in the output, such as `a
+          /// val ~~~ b`.
+          void a() {}
+
+          /// Returns the delimiter string used for separating fenced sections in the output, such
+          /// as ````a ``` b````.
+          void b() {}
+
+          /// Returns a formatted snippet showing the nested backtick syntax inside a code span: ````
+          /// `foo` ````.
+          void c() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <div>bar</div>`.
+          void d() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <p>bar</p>`.
+          void e() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <!-- comment -->`.
+          void f() {}
+
+          /// Use this helper method when rendering an inline element rather than a full standalone
+          /// block <div> element.
+          void g() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value </div>`.
+          void h() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <div class="x">`.
+          void i() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <script>x</script>`.
+          void j() {}
+
+          /// Returns an HTML fragment representing the rendered widget content, such as `foo bar baz
+          /// value <!DOCTYPE html>`.
+          void k() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeBlockMarkerAfterHtmlCodeTag() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the number of elements in the full range of an array, always equal to <code>end</code> - <code>start</code>.
+          void a() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the number of elements in the full range of an array, always equal to
+          /// <code>end</code> - <code>start</code>.
+          void a() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapMultipleConsecutiveBlockMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the combined result of evaluating the sequence of operators in the given expression `a - + > b`.
+          void a() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the combined result of evaluating the sequence of operators in the given expression
+          /// `a - + > b`.
+          void a() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapAllowsNonBlockMarkers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the index of the first occurrence of the specified target element, or returns a value -1 if absent.
+          void a() {}
+
+          /// Returns the index of the first occurrence of the specified target element, or adds an offset +1 if present.
+          void b() {}
+
+          /// Returns the number of elements in the range when the maximum allowed capacity is capped up to 2. Next sentence.
+          void c() {}
+
+          /// Returns the number of elements in the range when the maximum allowed capacity is set up to 100. Next line.
+          void d() {}
+
+          /// Returns the formatted identifier for the element, which is described in detail at the link #method() below.
+          void e() {}
+
+          /// Returns the value produced by applying the mapping function from the given input argument `x -> y` in the stream.
+          void f() {}
+
+          /// Returns an inline formatted element rendered inside the enclosing paragraph using a simple <span> tag here.
+          void g() {}
+
+          /// Returns the formatted output containing an escaped hyphen marker written explicitly with char \\- in the prose.
+          void h() {}
+
+          /// Returns the bitwise union produced by combining the first flag mask with the second flag id `a | b`.
+          void i() {}
+
+          /// Returns the mapping between the input key and its corresponding computed output value labeled : value.
+          void j() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the index of the first occurrence of the specified target element, or returns a
+          /// value -1 if absent.
+          void a() {}
+
+          /// Returns the index of the first occurrence of the specified target element, or adds an
+          /// offset +1 if present.
+          void b() {}
+
+          /// Returns the number of elements in the range when the maximum allowed capacity is capped up to
+          /// 2. Next sentence.
+          void c() {}
+
+          /// Returns the number of elements in the range when the maximum allowed capacity is set up to
+          /// 100. Next line.
+          void d() {}
+
+          /// Returns the formatted identifier for the element, which is described in detail at the
+          /// link #method() below.
+          void e() {}
+
+          /// Returns the value produced by applying the mapping function from the given input argument
+          /// `x -> y` in the stream.
+          void f() {}
+
+          /// Returns an inline formatted element rendered inside the enclosing paragraph using a simple
+          /// <span> tag here.
+          void g() {}
+
+          /// Returns the formatted output containing an escaped hyphen marker written explicitly with char
+          /// \\- in the prose.
+          void h() {}
+
+          /// Returns the bitwise union produced by combining the first flag mask with the second flag id `a
+          /// | b`.
+          void i() {}
+
+          /// Returns the mapping between the input key and its corresponding computed output value labeled
+          /// : value.
+          void j() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeEndParaTriggers() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Command for local testing: `bazel test --test_strategy=local --nocache_test_results --test_arg='--env=QA' //foo/bar:BazTest`
+          void a() {}
+
+          /// Records failure summary artifacts when pre-run setup (such as `workspace_setup_cli
+          /// --mode=prepare`) throws `cause`.
+          void b() {}
+
+          /// Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING** search_term *name*)).
+          void c() {}
+
+          /// Returns the normalized status value when the input record matches a known condition or **nothing** otherwise.
+          void d() {}
+
+          /// Returns the formatted identifier for the element matching the requested search key against _name_ below.
+          void e() {}
+
+          /// Returns the internal sentinel key reserved by the runtime for tracking generated metadata _internal_id here.
+          void f() {}
+
+          /// Evaluates the spreadsheet cell formula expression represented by the canonical example text =A1+B1 here.
+          void g() {}
+
+          /// Returns the broad category of attribute type (e.g., bool, unique enum, repeatable enum, url, ...).
+          void h() {}
+
+          /// Generates the certificate chain by interleaving ordered entries `[prod_0, dev_0, prod_1, ...]`.
+          void i() {}
+
+          /// Convenience helper for `ServiceRegistry.getDefaultInstanceForTesting() .useDefaultAuthentication(policy)`.
+          void j() {}
+
+          /// Summary.
+          ///
+          /// @deprecated Use the replacement option configured via the command line flag --replacement_flag_name instead.
+          @Deprecated
+          void k() {}
+
+          /// Summary.
+          ///
+          /// @deprecated --very_long_flag_name_that_exceeds_the_remaining_line_length_and_would_otherwise_wrap_onto_line_two
+          @Deprecated
+          void l() {}
+
+          /// > Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING** search_term
+          /// > *name*)).
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Command for local testing: `bazel
+          /// test --test_strategy=local --nocache_test_results --test_arg='--env=QA' //foo/bar:BazTest`
+          void a() {}
+
+          /// Records failure summary artifacts when pre-run setup (such as
+          /// `workspace_setup_cli --mode=prepare`) throws `cause`.
+          void b() {}
+
+          /// Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING**
+          /// search_term *name*)).
+          void c() {}
+
+          /// Returns the normalized status value when the input record matches a known condition
+          /// or **nothing** otherwise.
+          void d() {}
+
+          /// Returns the formatted identifier for the element matching the requested search key
+          /// against _name_ below.
+          void e() {}
+
+          /// Returns the internal sentinel key reserved by the runtime for tracking generated
+          /// metadata _internal_id here.
+          void f() {}
+
+          /// Evaluates the spreadsheet cell formula expression represented by the canonical example
+          /// text =A1+B1 here.
+          void g() {}
+
+          /// Returns the broad category of attribute type (e.g., bool, unique enum, repeatable enum,
+          /// url, ...).
+          void h() {}
+
+          /// Generates the certificate chain by interleaving ordered entries `[prod_0, dev_0,
+          /// prod_1, ...]`.
+          void i() {}
+
+          /// Convenience helper for
+          /// `ServiceRegistry.getDefaultInstanceForTesting() .useDefaultAuthentication(policy)`.
+          void j() {}
+
+          /// Summary.
+          ///
+          /// @deprecated Use the replacement option configured via the command line
+          ///   flag --replacement_flag_name instead.
+          @Deprecated
+          void k() {}
+
+          /// Summary.
+          ///
+          /// @deprecated --very_long_flag_name_that_exceeds_the_remaining_line_length_and_would_otherwise_wrap_onto_line_two
+          @Deprecated
+          void l() {}
+
+          /// > Produces a query of the form (**OR** (**EQ** search_term *id*) (**Q_SUBSTRING**
+          /// > search_term *name*)).
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapAllowsNonEndParaTokens() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Returns the configured option value when the user explicitly supplies the command line flag `--flag` here.
+          void a() {}
+
+          /// Returns the formatted output containing an escaped emphasis marker written explicitly as \\*name\\* here.
+          void b() {}
+
+          /// Returns the formatted output containing an escaped underscore marker written explicitly as \\_name\\_ here.
+          void c() {}
+
+          /// Returns the formatted output containing an escaped leading period written explicitly as \\.proto here.
+          void d() {}
+
+          /// First paragraph.
+          ///
+          /// *name* starts the second paragraph.
+          void e() {}
+
+          /**
+           * Command for local testing: {@code bazel test --test_strategy=local --nocache_test_results --test_arg='--env=QA' //foo/bar:BazTest}
+           */
+          void f() {}
+
+          /**
+           * Returns the formatted identifier for the element matching the requested search key against *name* below.
+           */
+          void g() {}
+
+          /**
+           * Convenience helper for {@code ServiceRegistry.getDefaultInstanceForTesting() .useDefaultAuthentication(policy)}.
+           */
+          void h() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Returns the configured option value when the user explicitly supplies the command line flag
+          /// `--flag` here.
+          void a() {}
+
+          /// Returns the formatted output containing an escaped emphasis marker written explicitly as
+          /// \\*name\\* here.
+          void b() {}
+
+          /// Returns the formatted output containing an escaped underscore marker written explicitly as
+          /// \\_name\\_ here.
+          void c() {}
+
+          /// Returns the formatted output containing an escaped leading period written explicitly as
+          /// \\.proto here.
+          void d() {}
+
+          /// First paragraph.
+          ///
+          /// *name* starts the second paragraph.
+          void e() {}
+
+          /**
+           * Command for local testing: {@code bazel test --test_strategy=local --nocache_test_results
+           * --test_arg='--env=QA' //foo/bar:BazTest}
+           */
+          void f() {}
+
+          /**
+           * Returns the formatted identifier for the element matching the requested search key against
+           * *name* below.
+           */
+          void g() {}
+
+          /**
+           * Convenience helper for {@code ServiceRegistry.getDefaultInstanceForTesting()
+           * .useDefaultAuthentication(policy)}.
+           */
+          void h() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownCodeSpanInsideBlockQuoteAndBeforeBlockTag() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// > `> foo`
+          void a() {}
+
+          /// > `foo
+          /// > ` > bar
+          void b() {}
+
+          /// `foo
+          /// ` @param bar
+          void c() {}
+
+          /// > `first
+          /// > start > end`
+          void d() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// > `> foo`
+          void a() {}
+
+          /// > `foo ` > bar
+          void b() {}
+
+          /// `foo ` @param bar
+          void c() {}
+
+          /// > `first start > end`
+          void d() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBeforeBlockMarkerAfterFooterTag() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @return >veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void a() {}
+
+          /// Summary.
+          ///
+          /// @return ~~~veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void b() {}
+
+          /// Summary.
+          ///
+          /// @param <VeryLongTypeParameterNameThatAlmostFillsTheEntireOneHundredColumnLineLimitForJavadoc> - description
+          <VeryLongTypeParameterNameThatAlmostFillsTheEntireOneHundredColumnLineLimitForJavadoc> void c() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @return >veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void a() {}
+
+          /// Summary.
+          ///
+          /// @return ~~~veryLongIdentifierNameThatExceedsTheRemainingLineLengthAndWrapsOntoItsOwnLineForTestingCase12345
+          void b() {}
+
+          /// Summary.
+          ///
+          /// @param <VeryLongTypeParameterNameThatAlmostFillsTheEntireOneHundredColumnLineLimitForJavadoc> -
+          ///   description
+          <VeryLongTypeParameterNameThatAlmostFillsTheEntireOneHundredColumnLineLimitForJavadoc> void c() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownWrapBlockMarkerAcrossBlockQuoteLines() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// > Throws an exception if the requested indices are out of bounds for an array, i.e., if `start
+          /// > +
+          /// > end`.
+          void a() {}
+
+          /// > Separates a header | column from a body section using a standard marker token sequence word |
+          /// > :-:
+          void b() {}
+
+          /// > First paragraph in a block quote
+          /// >
+          /// > =
+          void c() {}
+
+          /// > <div>foo</div>
+          /// >
+          /// > <div>bar</div>
+          void d() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// > Throws an exception if the requested indices are out of bounds for an array, i.e., if
+          /// > `start + end`.
+          void a() {}
+
+          /// > Separates a header | column from a body section using a standard marker token sequence
+          /// > word | :-:
+          void b() {}
+
+          /// > First paragraph in a block quote
+          /// >
+          /// > =
+          void c() {}
+
+          /// > <div>foo</div>
+          /// >
+          /// > <div>bar</div>
+          void d() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void classicJavadocWrapBeforeMarkdownMarkersUnchanged() {
+    String input =
+        """
+        class T {
+          /**
+           * Returns the number of elements in the given range of the array, which is equal to {@code endIdx - start}.
+           */
+          void a() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /**
+           * Returns the number of elements in the given range of the array, which is equal to {@code endIdx
+           * - start}.
+           */
+          void a() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownEmptyListItemBeforeFencedCodeBlock() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Items:
+          ///
+          /// - First item.
+          /// -
+          ///
+          /// ```
+          /// Foo x = new Foo();
+          /// ```
+          void m() {}
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void markdownEmptyListItemBeforeFencedCodeBlockNoBlankLine() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Items:
+          ///
+          /// - First item.
+          /// -
+          /// ```
+          /// Foo x = new Foo();
+          /// ```
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Items:
+          ///
+          /// - First item.
+          /// -
+          ///
+          /// ```
+          /// Foo x = new Foo();
+          /// ```
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownEmptyListItemBeforeParagraphAndFooterTag() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - First item.
+          /// -
+          ///
+          /// Paragraph after.
+          ///
+          /// @return value
+          int m() {
+            return 0;
+          }
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void markdownEmptyListItemWithTrailingSpacesAndHtmlBlock() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - First item.
+          /// -  \s
+          /// <div>After.</div>
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// - First item.
+          /// -
+          /// <div>After.</div>
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownListItemContentOnNextLine() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// -
+          ///   foo
+          /// -
+          ///   ```
+          ///   bar();
+          ///   ```
+          /// -
+          ///   - nested
+          /// -
+          ///   > quote
+          /// -
+          ///   | a | b |
+          ///   | - | - |
+          ///   | 1 | 2 |
+          /// -\ttabbed
+          void m() {}
+        }
+        """;
+    // TODO: The blank lines after the fenced code block and table come from the pre-existing
+    // requestBlankLine() at the end of writeMarkdownFencedCodeBlock/writeMarkdownTable, which
+    // turns this tight list into a loose list.
+    String expected =
+        """
+        class T {
+          /// - foo
+          /// - ```
+          ///   bar();
+          ///   ```
+          ///
+          /// -
+          ///   - nested
+          /// - > quote
+          /// - | a | b |
+          ///   | - | - |
+          ///   | 1 | 2 |
+          ///
+          /// - tabbed
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownFencedCodeBlockInFirstListItem() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - ```
+          ///   foo();
+          ///   ```
+          void m() {}
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void markdownFencedCodeBlockInFirstBlockQuote() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// > ```
+          /// > foo();
+          /// > ```
+          void m() {}
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void markdownEmptyBlockQuoteBeforeFencedCodeBlock() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// >
+          /// ```
+          /// foo();
+          /// ```
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// >
+          ///
+          /// ```
+          /// foo();
+          /// ```
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownBlockQuoteBeforeHtmlBlock() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// > quote
+          /// <div>After.</div>
+          void m() {}
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void markdownListItemLineLengthBoundaryAndPreTrailingSpaces() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbbbb
+          ///
+          /// <pre>
+          /// foo  \s
+          /// </pre>
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// - aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          ///   bbbbb
+          ///
+          /// <pre>
+          /// foo
+          /// </pre>
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownUnclosedHtmlTagAcrossNewlines() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// <pre>
+          /// foo();
+          /// </pre
+          ///
+          /// <p>
+          /// After.
+          void m() {}
+        }
+        """;
+    String expected =
+        """
+        class T {
+          /// <pre>
+          /// foo();
+          /// </pre
+          ///
+          /// <p>
+          ///
+          /// After.
+          void m() {}
+        }
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownUnclosedOpenTagAcrossNewlines() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// <p
+          ///
+          /// <b>After.</b>
+          void m() {}
+        }
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void multilineOpenHtmlTag() {
+    String classicInput =
+        """
+        class T {
+          /**
+           * <pre
+           *     class="x">
+           *   foo(   a,   b);
+           *     bar();
+           * </pre>
+           *
+           * <table
+           *     border="1">
+           *   <tr><td>a</td></tr>
+           * </table>
+           */
+          void classic() {}
+        }
+        """;
+    doFormatTest(classicInput, classicInput);
+
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String markdownInput =
+        """
+        class T {
+          /// <pre
+          ///     class="x">
+          ///   foo(   a,   b);
+          ///     bar();
+          /// </pre>
+          ///
+          /// <p
+          ///     class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">bbbbb ccccc
+          void markdown() {}
+        }
+        """;
+    String markdownExpected =
+        """
+        class T {
+          /// <pre
+          ///     class="x">
+          ///   foo(   a,   b);
+          ///     bar();
+          /// </pre>
+          ///
+          /// <p
+          ///     class="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">bbbbb
+          /// ccccc
+          void markdown() {}
+        }
+        """;
+    doFormatTest(markdownInput, markdownExpected);
+  }
+
+  @Test
+  public void markdownMultilineFooterTagAndMoeComment() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// <!--
+          /// moe:begin_intracomment_strip
+          /// -->
+          /// Internal.
+          /// <!--
+          /// moe:end_intracomment_strip
+          /// -->
+          ///
+          /// @param
+          /// <T> description
+          <T> void m() {}
+        }
+        """
+            .replace("moe", "MOE");
+    String expected =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// <!-- moe:begin_intracomment_strip -->
+          /// Internal.
+          /// <!-- moe:end_intracomment_strip -->
+          ///
+          /// @param <T> description
+          <T> void m() {}
+        }
+        """
+            .replace("moe", "MOE");
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void multilineParamNamedLikeHtmlTag() {
+    String classicInput =
+        """
+        class T {
+          /**
+           * Summary.
+           *
+           * @param
+           *     <P> the proto type
+           */
+          <P> void classic() {}
+        }
+        """;
+    String classicExpected =
+        """
+        class T {
+          /**
+           * Summary.
+           *
+           * @param <P> the proto type
+           */
+          <P> void classic() {}
+        }
+        """;
+    doFormatTest(classicInput, classicExpected);
+
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String markdownInput =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @param
+          /// <P> the proto type
+          <P> void markdown() {}
+        }
+        """;
+    String markdownExpected =
+        """
+        class T {
+          /// Summary.
+          ///
+          /// @param <P> the proto type
+          <P> void markdown() {}
+        }
+        """;
+    doFormatTest(markdownInput, markdownExpected);
+  }
+
+  @Test
+  public void markdownListItemStartingWithBlockElement() {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// - <pre>
+          ///   x   y
+          ///   </pre>
+          /// - # Heading
+          /// - <p>para
+          /// - <table>
+          ///   <tr><td>a</td></tr>
+          ///   </table>
+          /// - <blockquote>
+          ///   quoted
+          ///   </blockquote>
+          /// - {@snippet :
+          ///   code();
+          ///   }
+          /// -
+          /// - </ul>
+          /// - b
+          void m() {}
+
+          /// -
+          ///   @return value
+          int n() {
+            return 0;
+          }
+
+          /// - <!-- moe:end_intracomment_strip -->
+          void o() {}
+        }
+        """
+            .replace("moe", "MOE");
+    // TODO: As in markdownListItemContentOnNextLine, the blank lines after `<pre>`, heading,
+    // `<table>`, `<blockquote>`, and `{@snippet` come from pre-existing `requestBlankLine()`
+    // calls on their closing tokens, which turns this tight list into a loose list.
+    String expected =
+        """
+        class T {
+          /// - <pre>
+          ///   x   y
+          ///   </pre>
+          ///
+          /// - # Heading
+          ///
+          /// - <p>para
+          /// - <table>
+          ///   <tr><td>a</td></tr>
+          ///   </table>
+          ///
+          /// - <blockquote>
+          ///   quoted
+          ///   </blockquote>
+          ///
+          /// - {@snippet :
+          ///   code();
+          ///   }
+          ///
+          /// -
+          /// - </ul>
+          /// - b
+          void m() {}
+
+          /// -
+          ///
+          /// @return value
+          int n() {
+            return 0;
+          }
+
+          /// -
+          /// <!-- moe:end_intracomment_strip -->
+          void o() {}
+        }
+        """
+            .replace("moe", "MOE");
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void markdownListItemInsideCodeTagForcedNewline() throws Exception {
+    assume().that(MARKDOWN_JAVADOC_SUPPORTED).isTrue();
+    String input =
+        """
+        class T {
+          /// <code>
+          ///
+          /// -
+          ///   b
+          /// </code>
+          void m() {}
+        }
+        """;
+    // Pre-existing `writeListItemOpen` adds a newline after `ForcedNewline`, so this input is not
+    // idempotent; verify `writeNewlineStart` clears the pending marker space so `b` stays at two
+    // spaces rather than three.
+    String expected =
+        """
+        class T {
+          /// <code>
+          ///
+          ///
+          /// -
+          ///   b
+          /// </code>
+          void m() {}
+        }
+        """;
+    assertThat(formatter.formatSource(input)).isEqualTo(expected);
   }
 
   // TODO: b/346668798 - Test the following Markdown constructs, and make the tests work as needed.
