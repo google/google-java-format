@@ -241,6 +241,54 @@ public class GoogleJavaFormatFormattingServiceTest {
     assertThat(delegatingFormatter.wasInvoked()).isTrue();
   }
 
+  @Test
+  public void partialFormatDoesNotReindentUnselectedCode() throws Exception {
+    settings.setStyle(Style.GOOGLE);
+    PsiFile file =
+        createPsiFile(
+            "com/foo/FormatTest.java",
+            "package com.foo;",
+            "public class FormatTest {",
+            "    int a = 1;",
+            "    int b=2+3;",
+            "    int c = 4;",
+            "}");
+    int start = file.getText().indexOf("int b=2+3;");
+    int end = start + "int b=2+3;".length();
+    CodeStyleManager manager = CodeStyleManager.getInstance(file.getProject());
+    WriteCommandAction.runWriteCommandAction(
+        file.getProject(), () -> manager.reformatText(file, start, end));
+
+    assertThat(file.getText())
+        .isEqualTo(
+            String.join(
+                "\n",
+                "package com.foo;",
+                "public class FormatTest {",
+                "    int a = 1;",
+                "  int b = 2 + 3;",
+                "    int c = 4;",
+                "}"));
+    assertThat(delegatingFormatter.wasInvoked()).isTrue();
+  }
+
+  @Test
+  public void wholeFileFormatRunsCleanups() throws Exception {
+    settings.setStyle(Style.GOOGLE);
+    PsiFile file =
+        createPsiFile(
+            "com/foo/FormatTest.java",
+            "package com.foo;",
+            "@Deprecated()",
+            "public class FormatTest {}");
+    CodeStyleManager manager = CodeStyleManager.getInstance(file.getProject());
+    WriteCommandAction.runWriteCommandAction(
+        file.getProject(), () -> manager.reformatText(file, 0, file.getTextLength()));
+
+    assertThat(file.getText()).contains("@Deprecated\n");
+    assertThat(delegatingFormatter.wasInvoked()).isTrue();
+  }
+
   private PsiFile createPsiFile(String path, String... contents) throws IOException {
     VirtualFile virtualFile =
         fixture.getTempDirFixture().createFile(path, String.join("\n", contents));

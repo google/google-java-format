@@ -50,7 +50,8 @@ public class GoogleJavaFormatFormattingService extends AsyncDocumentFormattingSe
     }
 
     Style style = GoogleJavaFormatSettings.getInstance(project).getStyle();
-    Formatter formatter = createFormatter(style, request.canChangeWhitespaceOnly());
+    Formatter formatter =
+        createFormatter(style, request.canChangeWhitespaceOnly(), isWholeFile(request));
     return new GoogleJavaFormatFormattingTask(formatter, request);
   }
 
@@ -64,12 +65,25 @@ public class GoogleJavaFormatFormattingService extends AsyncDocumentFormattingSe
     return "google-java-format";
   }
 
-  private static Formatter createFormatter(Style style, boolean canChangeWhiteSpaceOnly) {
+  private static Formatter createFormatter(
+      Style style, boolean canChangeWhiteSpaceOnly, boolean isWholeFile) {
     JavaFormatterOptions.Builder optBuilder = JavaFormatterOptions.builder().style(style);
     if (canChangeWhiteSpaceOnly) {
       optBuilder.formatJavadoc(false).reorderModifiers(false).cleanup(false);
+    } else if (!isWholeFile) {
+      // Disable cleanups during partial formatting so google-java-format does not re-indent
+      // unselected statements across the rest of the file.
+      optBuilder.cleanup(false);
     }
     return new Formatter(optBuilder.build());
+  }
+
+  private static boolean isWholeFile(AsyncFormattingRequest request) {
+    List<TextRange> ranges = request.getFormattingRanges();
+    return ranges.size() == 1
+        && ranges.get(0).getStartOffset() == 0
+        // using greater than or equal because ranges are sometimes passed inaccurately
+        && ranges.get(0).getEndOffset() >= request.getDocumentText().length();
   }
 
   @Override
@@ -118,14 +132,6 @@ public class GoogleJavaFormatFormattingService extends AsyncDocumentFormattingSe
       return request.getFormattingRanges().stream()
           .map(textRange -> Range.closedOpen(textRange.getStartOffset(), textRange.getEndOffset()))
           .collect(ImmutableList.toImmutableList());
-    }
-
-    private static boolean isWholeFile(AsyncFormattingRequest request) {
-      List<TextRange> ranges = request.getFormattingRanges();
-      return ranges.size() == 1
-          && ranges.get(0).getStartOffset() == 0
-          // using greater than or equal because ranges are sometimes passed inaccurately
-          && ranges.get(0).getEndOffset() >= request.getDocumentText().length();
     }
 
     @Override
