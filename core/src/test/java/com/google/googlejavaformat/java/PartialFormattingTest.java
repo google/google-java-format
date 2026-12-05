@@ -2374,4 +2374,116 @@ public final class PartialFormattingTest {
     assertThat(tabFormatter.formatSource(input, ImmutableList.of(rangeOf(input, "int y"))))
         .isEqualTo(expectedOutput);
   }
+
+  @Test
+  public void reindentDoesNotTouchUnrelatedClassOrMethod() throws Exception {
+    // Editing a Javadoc comment on a class with misindented members.
+    String javadocInput =
+        text(
+            """
+            class Outer {
+              /// Updated doc comment.
+              public static class HeaderRow {
+                  public int field;
+
+                  public void method() {
+                    int x =
+                        1
+                            + 2;
+                  }
+                }
+            }
+            """);
+    String javadocExpected =
+        text(
+            """
+            class Outer {
+              /// Updated doc comment.
+              public static class HeaderRow {
+                public int field;
+
+                public void method() {
+                  int x =
+                      1
+                          + 2;
+                }
+              }
+            }
+            """);
+    assertThat(formatMain(javadocInput, "-lines", "2")).isEqualTo(javadocExpected);
+
+    // Editing a statement in one method next to a misindented sibling method.
+    String siblingMethodInput =
+        text(
+            """
+            class T {
+              void a() {
+                int x = 1   +   2;
+              }
+
+                void b() {
+                  int y = 3   +   4;
+                }
+            }
+            """);
+    String siblingMethodExpected =
+        text(
+            """
+            class T {
+              void a() {
+                int x = 1 + 2;
+              }
+
+              void b() {
+                int y = 3   +   4;
+              }
+            }
+            """);
+    assertThat(formatMain(siblingMethodInput, "-lines", "3")).isEqualTo(siblingMethodExpected);
+  }
+
+  @Test
+  public void reindentReflowsLongLinesAndCleansUpInSinglePass() throws Exception {
+    String input =
+        text(
+            """
+            class T {
+              void f() {
+                if (true) {
+              String s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+              foo();;
+                }
+              }
+            }
+            """);
+    String firstPass = formatMain(input, "-lines", "3");
+    String expectedFirstPass =
+        text(
+            """
+            class T {
+              void f() {
+                if (true) {
+                  String s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+                  foo();;
+                }
+              }
+            }
+            """);
+    assertThat(firstPass).isEqualTo(expectedFirstPass);
+    // Formatting all lines touched by pass 1 changes the output again (not a fixed point).
+    String expectedSecondPass =
+        text(
+            """
+            class T {
+              void f() {
+                if (true) {
+                  String s =
+                      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+                  foo();
+                }
+              }
+            }
+            """);
+    assertThat(formatMain(firstPass, "-lines", "3:5")).isEqualTo(expectedSecondPass);
+  }
 }
