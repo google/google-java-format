@@ -319,7 +319,7 @@ final class MarkdownPositions {
           .linkProcessor((linkInfo, scanner, context) -> {
             if (linkInfo.destination() == null && linkInfo.marker() == null) {
               String label = linkInfo.label();
-              String ref = label != null && !label.isEmpty() ? label : linkInfo.text();
+              String ref = label != null && !label.isEmpty() ? label : linkInfo.text(scanner);
               if (CODE_REFERENCE_PATTERN.matcher(ref).matches()) {
                 int labelStart = -1;
                 if (label != null && !label.isEmpty()) {
