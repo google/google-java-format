@@ -1498,16 +1498,55 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     return null;
   }
 
+  private record MethodReturnType(Tree baseType, Deque<List<? extends AnnotationTree>> dims) {}
+
+  private record MethodHeader(
+      List<AnnotationTree> typeAnnotations,
+      List<? extends AnnotationTree> returnTypeAnnotations,
+      @Nullable MethodReturnType returnType) {}
+
   @Override
   public Void visitMethod(MethodTree node, Void unused) {
     recordMarkdownJavadocPosition(node);
     sync(node);
-    List<? extends AnnotationTree> annotations = node.getModifiers().getAnnotations();
-    List<? extends AnnotationTree> returnTypeAnnotations = ImmutableList.of();
-
     boolean isRecordConstructor =
         (((JCMethodDecl) node).mods.flags & COMPACT_RECORD_CONSTRUCTOR)
             == COMPACT_RECORD_CONSTRUCTOR;
+
+    MethodHeader header = visitMethodModifiers(node);
+
+    builder.open(plusFour);
+    BreakTag breakBeforeName = genSym();
+    BreakTag breakBeforeType = genSym();
+    builder.open(ZERO);
+    visitMethodNameAndReturnType(
+        node, isRecordConstructor, header, breakBeforeType, breakBeforeName);
+    builder.close();
+
+    builder.open(Indent.If.make(breakBeforeName, plusFour, ZERO));
+    builder.open(Indent.If.make(breakBeforeType, plusFour, ZERO));
+    builder.open(ZERO);
+    visitMethodParametersAndClauses(node, isRecordConstructor, header.returnType());
+    builder.close();
+    builder.close();
+    builder.close();
+    if (node.getBody() == null) {
+      token(";");
+      builder.close();
+    } else {
+      builder.space();
+      builder.token("{", Doc.Token.RealOrImaginary.REAL, plusTwo, Optional.of(plusTwo));
+      int openK = lastTokenIndex();
+      builder.close();
+      methodBody(node);
+      recordBlockScope(openK);
+    }
+    return null;
+  }
+
+  private MethodHeader visitMethodModifiers(MethodTree node) {
+    List<? extends AnnotationTree> annotations = node.getModifiers().getAnnotations();
+    List<? extends AnnotationTree> returnTypeAnnotations = ImmutableList.of();
 
     if (!node.getTypeParameters().isEmpty() && !annotations.isEmpty()) {
       int typeParameterStart = getStartPosition(node.getTypeParameters().get(0));
@@ -1534,143 +1573,107 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       typeAnnotations = ImmutableList.of();
     }
 
-    Tree baseReturnType = null;
-    Deque<List<? extends AnnotationTree>> dims = null;
+    MethodReturnType returnType = null;
     if (node.getReturnType() != null) {
       TypeWithDims extractedDims =
           DimensionHelpers.extractDims(node.getReturnType(), SortedDims.YES);
-      baseReturnType = extractedDims.node();
-      dims = new ArrayDeque<>(extractedDims.dims());
+      returnType =
+          new MethodReturnType(extractedDims.node(), new ArrayDeque<>(extractedDims.dims()));
     } else {
       verticalAnnotations(typeAnnotations);
       typeAnnotations = ImmutableList.of();
     }
+    return new MethodHeader(typeAnnotations, returnTypeAnnotations, returnType);
+  }
 
-    builder.open(plusFour);
-    BreakTag breakBeforeName = genSym();
-    BreakTag breakBeforeType = genSym();
-    builder.open(ZERO);
-    {
-      boolean afterFirstToken = false;
-      if (!typeAnnotations.isEmpty()) {
-        visitAnnotations(typeAnnotations, BreakOrNot.NO, BreakOrNot.NO);
-        afterFirstToken = true;
-      }
-      if (!node.getTypeParameters().isEmpty()) {
-        if (afterFirstToken) {
-          builder.breakToFill(" ");
-        }
-        token("<");
-        typeParametersRest(node.getTypeParameters(), plusFour);
-        afterFirstToken = true;
-      }
-
-      boolean openedNameAndTypeScope = false;
-      // constructor-like declarations that don't match the name of the enclosing class are
-      // parsed as method declarations with a null return type
-      if (baseReturnType != null) {
-        if (afterFirstToken) {
-          builder.breakOp(INDEPENDENT, " ", ZERO, Optional.of(breakBeforeType));
-        } else {
-          afterFirstToken = true;
-        }
-        if (!openedNameAndTypeScope) {
-          builder.open(make(breakBeforeType, plusFour, ZERO));
-          openedNameAndTypeScope = true;
-        }
-        builder.open(ZERO);
-        if (!returnTypeAnnotations.isEmpty()) {
-          visitAnnotations(returnTypeAnnotations, BreakOrNot.NO, BreakOrNot.NO);
-          builder.breakOp(" ");
-        }
-        scan(baseReturnType, null);
-        maybeAddDims(dims);
-        builder.close();
-      }
+  private void visitMethodNameAndReturnType(
+      MethodTree node,
+      boolean isRecordConstructor,
+      MethodHeader header,
+      BreakTag breakBeforeType,
+      BreakTag breakBeforeName) {
+    boolean afterFirstToken = false;
+    if (!header.typeAnnotations().isEmpty()) {
+      visitAnnotations(header.typeAnnotations(), BreakOrNot.NO, BreakOrNot.NO);
+      afterFirstToken = true;
+    }
+    if (!node.getTypeParameters().isEmpty()) {
       if (afterFirstToken) {
-        builder.breakOp(Doc.FillMode.INDEPENDENT, " ", ZERO, Optional.of(breakBeforeName));
-      } else {
-        afterFirstToken = true;
+        builder.breakToFill(" ");
       }
-      if (!openedNameAndTypeScope) {
-        builder.open(ZERO);
-        openedNameAndTypeScope = true;
+      token("<");
+      typeParametersRest(node.getTypeParameters(), plusFour);
+      afterFirstToken = true;
+    }
+
+    // constructor-like declarations that don't match the name of the enclosing class are
+    // parsed as method declarations with a null return type
+    if (header.returnType() != null) {
+      if (afterFirstToken) {
+        builder.breakOp(INDEPENDENT, " ", ZERO, Optional.of(breakBeforeType));
       }
-      String name = node.getName().toString();
-      if (name.equals("<init>")) {
-        name = builder.peekToken().get();
+      builder.open(make(breakBeforeType, plusFour, ZERO));
+      builder.open(ZERO);
+      if (!header.returnTypeAnnotations().isEmpty()) {
+        visitAnnotations(header.returnTypeAnnotations(), BreakOrNot.NO, BreakOrNot.NO);
+        builder.breakOp(" ");
       }
-      token(name);
-      if (!isRecordConstructor) {
-        token("(");
+      scan(header.returnType().baseType(), null);
+      maybeAddDims(header.returnType().dims());
+      builder.close();
+      builder.breakOp(INDEPENDENT, " ", ZERO, Optional.of(breakBeforeName));
+    } else {
+      if (afterFirstToken) {
+        builder.breakOp(INDEPENDENT, " ", ZERO, Optional.of(breakBeforeName));
       }
-      // end of name and type scope
+      builder.open(ZERO);
+    }
+    String name = node.getName().toString();
+    if (name.equals("<init>")) {
+      name = builder.peekToken().get();
+    }
+    token(name);
+    if (!isRecordConstructor) {
+      token("(");
+    }
+    // end of name and type scope
+    builder.close();
+  }
+
+  private void visitMethodParametersAndClauses(
+      MethodTree node, boolean isRecordConstructor, @Nullable MethodReturnType returnType) {
+    if (!isRecordConstructor) {
+      if (!node.getParameters().isEmpty() || node.getReceiverParameter() != null) {
+        // Break before args.
+        builder.breakToFill("");
+        visitFormals(Optional.ofNullable(node.getReceiverParameter()), node.getParameters());
+      }
+      token(")");
+    }
+    if (returnType != null) {
+      maybeAddDims(returnType.dims());
+    }
+    if (!node.getThrows().isEmpty()) {
+      builder.breakToFill(" ");
+      builder.open(plusFour);
+      visitThrowsClause(node.getThrows());
       builder.close();
     }
-    builder.close();
-
-    builder.open(Indent.If.make(breakBeforeName, plusFour, ZERO));
-    builder.open(Indent.If.make(breakBeforeType, plusFour, ZERO));
-    builder.open(ZERO);
-    {
-      if (!isRecordConstructor) {
-        if (!node.getParameters().isEmpty() || node.getReceiverParameter() != null) {
-          // Break before args.
-          builder.breakToFill("");
-          visitFormals(Optional.ofNullable(node.getReceiverParameter()), node.getParameters());
-        }
-        token(")");
-      }
-      if (dims != null) {
-        maybeAddDims(dims);
-      }
-      if (!node.getThrows().isEmpty()) {
+    if (node.getDefaultValue() != null) {
+      builder.space();
+      token("default");
+      if (node.getDefaultValue().getKind() == Tree.Kind.NEW_ARRAY) {
+        builder.open(minusFour);
+        builder.space();
+        scan(node.getDefaultValue(), null);
+        builder.close();
+      } else {
+        builder.open(ZERO);
         builder.breakToFill(" ");
-        builder.open(plusFour);
-        {
-          visitThrowsClause(node.getThrows());
-        }
+        scan(node.getDefaultValue(), null);
         builder.close();
       }
-      if (node.getDefaultValue() != null) {
-        builder.space();
-        token("default");
-        if (node.getDefaultValue().getKind() == Tree.Kind.NEW_ARRAY) {
-          builder.open(minusFour);
-          {
-            builder.space();
-            scan(node.getDefaultValue(), null);
-          }
-          builder.close();
-        } else {
-          builder.open(ZERO);
-          {
-            builder.breakToFill(" ");
-            scan(node.getDefaultValue(), null);
-          }
-          builder.close();
-        }
-      }
     }
-    builder.close();
-    builder.close();
-    builder.close();
-    int openK = -1;
-    if (node.getBody() == null) {
-      token(";");
-    } else {
-      builder.space();
-      builder.token("{", Doc.Token.RealOrImaginary.REAL, plusTwo, Optional.of(plusTwo));
-      openK = lastTokenIndex();
-    }
-    builder.close();
-
-    if (node.getBody() != null) {
-      methodBody(node);
-      recordBlockScope(openK);
-    }
-
-    return null;
   }
 
   private void methodBody(MethodTree node) {
