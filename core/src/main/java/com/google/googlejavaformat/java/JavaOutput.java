@@ -14,8 +14,6 @@
 
 package com.google.googlejavaformat.java;
 
-import static com.google.common.base.Verify.verify;
-import static java.lang.Math.max;
 import static java.lang.Math.min;
 import static java.util.Comparator.comparing;
 
@@ -23,6 +21,7 @@ import com.google.common.base.CharMatcher;
 import com.google.common.base.MoreObjects;
 import com.google.common.collect.DiscreteDomain;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableRangeSet;
 import com.google.common.collect.Range;
 import com.google.common.collect.RangeSet;
 import com.google.common.collect.TreeRangeSet;
@@ -34,7 +33,6 @@ import com.google.googlejavaformat.OpsBuilder.BlankLineWanted;
 import com.google.googlejavaformat.Output;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
@@ -49,6 +47,13 @@ import java.util.function.ToIntFunction;
 /// `JavaOutput` extends [Output] to represent a Java output document. It includes methods to emit
 /// the output document.
 public final class JavaOutput extends Output {
+  /// A brace-delimited block scope recorded by [JavaInputAstVisitor].
+  record BlockScope(int openK, int closeK) {}
+
+  /// Formatting replacements together with any input character ranges promoted for re-indentation.
+  record FormatReplacements(
+      ImmutableList<Replacement> replacements, ImmutableRangeSet<Integer> reindentedCharRanges) {}
+
   private final String lineSeparator;
   private final Input javaInput; // Used to follow along while emitting the output.
   private final CommentsHelper commentsHelper; // Used to re-flow comments.
@@ -247,14 +252,14 @@ public final class JavaOutput extends Output {
   ///
   /// @return a list of [Replacement]s, sorted by start index, without overlaps
   public ImmutableList<Replacement> getFormatReplacements(RangeSet<Integer> iRangeSet0) {
-    return getFormatReplacements(iRangeSet0, /* reindent= */ false);
+    return getFormatReplacementsWithReindent(
+            iRangeSet0, /* reindent= */ false, /* blockScopes= */ ImmutableList.of())
+        .replacements();
   }
 
-  /// Emit a list of [Replacement]s to convert from input to output.
-  ///
-  /// @param reindent whether to also shift unformatted statements to their formatted indentation
-  /// @return a list of [Replacement]s, sorted by start index, without overlaps
-  ImmutableList<Replacement> getFormatReplacements(RangeSet<Integer> iRangeSet0, boolean reindent) {
+  /// Emit [Replacement]s and any input character ranges promoted for re-indentation.
+  FormatReplacements getFormatReplacementsWithReindent(
+      RangeSet<Integer> iRangeSet0, boolean reindent, ImmutableList<BlockScope> blockScopes) {
     List<Replacement> result = new ArrayList<>();
     Map<Integer, Range<Integer>> kToJ = JavaOutput.makeKToIJ(this);
 
@@ -270,6 +275,12 @@ public final class JavaOutput extends Output {
       breakableRanges.add(range);
     }
 
+    RangeSet<Integer> promotedTokenRanges = TreeRangeSet.create();
+    if (reindent && !breakableRanges.isEmpty()) {
+      promoteReindentedChunks(iRangeSet, blockScopes, breakableRanges, kToJ, promotedTokenRanges);
+    }
+
+    RangeSet<Integer> reindentedCharRanges = TreeRangeSet.create();
     // Construct replacements for each reformatted region.
     for (Range<Integer> range : breakableRanges.asRanges()) {
 
@@ -356,86 +367,99 @@ public final class JavaOutput extends Output {
       }
 
       result.add(Replacement.create(replaceFrom, replaceTo, replacement.toString()));
+      if (promotedTokenRanges.intersects(range) && replaceFrom < replaceTo) {
+        reindentedCharRanges.add(Range.closedOpen(replaceFrom, replaceTo));
+      }
     }
 
-    if (reindent && !breakableRanges.isEmpty()) {
-      List<Replacement> reindentReplacements = new ArrayList<>();
-      addReindentReplacements(breakableRanges, kToJ, reindentReplacements);
-      result.addAll(reindentReplacements);
-      result.sort(comparing(r -> r.replaceRange().lowerEndpoint()));
-      verifyReindentReplacements(javaInput.getText(), reindentReplacements, result);
-    }
-
-    return ImmutableList.copyOf(result);
+    return new FormatReplacements(
+        ImmutableList.copyOf(result), ImmutableRangeSet.copyOf(reindentedCharRanges));
   }
 
-  private static final CharMatcher HORIZONTAL_WHITESPACE = CharMatcher.anyOf(" \t");
+  private record ReindentChunk(Input.Tok startTok, Input.Tok endTok, Range<Integer> partialRange) {}
 
-  /// Checks that re-indenting only changes indentation: each re-indent replacement must replace
-  /// horizontal whitespace with horizontal whitespace, and no replacements may overlap. Throws
-  /// `VerifyException` otherwise, since applying the replacements could change the program.
-  static void verifyReindentReplacements(
-      String text, List<Replacement> reindentReplacements, List<Replacement> sortedReplacements) {
-    for (Replacement r : reindentReplacements) {
-      Range<Integer> range = r.replaceRange();
-      verify(
-          HORIZONTAL_WHITESPACE.matchesAllOf(
-                  text.subSequence(range.lowerEndpoint(), range.upperEndpoint()))
-              && HORIZONTAL_WHITESPACE.matchesAllOf(r.replacementString()),
-          "re-indent replacement %s is not whitespace-only",
-          r);
+  private static RangeSet<Integer> affectedBlockRanges(
+      RangeSet<Integer> requestedRanges, ImmutableList<BlockScope> blockScopes) {
+    RangeSet<Integer> affected = TreeRangeSet.create();
+    for (BlockScope scope : blockScopes) {
+      if (requestedRanges.contains(scope.openK()) || requestedRanges.contains(scope.closeK())) {
+        affected.add(Range.closed(scope.openK(), scope.closeK()));
+      }
     }
-    for (int i = 1; i < sortedReplacements.size(); i++) {
-      Replacement prev = sortedReplacements.get(i - 1);
-      Replacement next = sortedReplacements.get(i);
-      verify(
-          prev.replaceRange().upperEndpoint() <= next.replaceRange().lowerEndpoint(),
-          "overlapping replacements %s and %s",
-          prev,
-          next);
-    }
+    return affected;
   }
 
-  private record ReindentChunk(Input.Tok startTok, Input.Tok endTok) {}
-
-  private void addReindentReplacements(
+  private void promoteReindentedChunks(
+      RangeSet<Integer> iRangeSet,
+      ImmutableList<BlockScope> blockScopes,
       RangeSet<Integer> breakableRanges,
       Map<Integer, Range<Integer>> kToJ,
-      List<Replacement> result) {
-    String text = javaInput.getText();
-    for (List<ReindentChunk> group : reindentGroups(text, reindentChunks(breakableRanges))) {
-      int wsEnd = group.getFirst().startTok().getPosition();
-      int wsStart = lineIndentStart(text, wsEnd);
-      if (wsStart < 0) {
-        continue;
-      }
-      int outIndent = groupOutputIndent(text, group, kToJ);
-      if (outIndent < 0) {
-        continue;
-      }
-      int delta = outIndent - visualLength.applyAsInt(text.subSequence(wsStart, wsEnd));
-      if (delta == 0) {
-        continue;
-      }
-      reindentLines(text, wsStart, chunkEnd(text, group.getLast()), delta, result);
+      RangeSet<Integer> promotedTokenRanges) {
+    RangeSet<Integer> affected = affectedBlockRanges(iRangeSet, blockScopes);
+    if (affected.isEmpty()) {
+      return;
     }
+    String text = javaInput.getText();
+    // Iterate to a fixed point so chained blocks (e.g. `} else {`, `} catch (...) {`) whose
+    // header is promoted also activate their following block scope in the same pass.
+    // Guaranteed to terminate because `affected` monotonically grows by absorbing a finite
+    // number of `BlockScope` ranges, and `changed` is only set to true when a new range is added.
+    boolean changed;
+    do {
+      changed = false;
+      for (List<ReindentChunk> group :
+          reindentGroups(text, reindentChunks(breakableRanges, affected))) {
+        int wsEnd = group.getFirst().startTok().getPosition();
+        int wsStart = lineIndentStart(text, wsEnd);
+        if (wsStart < 0) {
+          continue;
+        }
+        int outIndent = groupOutputIndent(text, group, kToJ);
+        if (outIndent < 0) {
+          continue;
+        }
+        int delta = outIndent - visualLength.applyAsInt(text.subSequence(wsStart, wsEnd));
+        if (delta == 0) {
+          continue;
+        }
+        for (ReindentChunk chunk : group) {
+          Range<Integer> pr = chunk.partialRange();
+          Range<Integer> tokenRange = Range.closedOpen(pr.lowerEndpoint(), pr.upperEndpoint() + 1);
+          breakableRanges.add(tokenRange);
+          promotedTokenRanges.add(tokenRange);
+          for (BlockScope scope : blockScopes) {
+            if (tokenRange.contains(scope.openK()) || tokenRange.contains(scope.closeK())) {
+              Range<Integer> scopeRange = Range.closed(scope.openK(), scope.closeK());
+              if (!affected.encloses(scopeRange)) {
+                affected.add(scopeRange);
+                changed = true;
+              }
+            }
+          }
+        }
+      }
+    } while (changed);
   }
 
-  private ImmutableList<ReindentChunk> reindentChunks(RangeSet<Integer> breakableRanges) {
+  private ImmutableList<ReindentChunk> reindentChunks(
+      RangeSet<Integer> breakableRanges, RangeSet<Integer> affected) {
     ImmutableList.Builder<ReindentChunk> chunks = ImmutableList.builder();
     for (Range<Integer> partialRange : partialFormatRanges.asRanges()) {
       if (breakableRanges.contains(partialRange.lowerEndpoint())) {
         continue;
       }
       Token startToken = javaInput.getToken(partialRange.lowerEndpoint());
+      if (!affected.contains(startToken.getTok().getIndex())) {
+        continue;
+      }
       Token endToken = javaInput.getToken(partialRange.upperEndpoint());
       for (Input.Tok tok : startToken.getToksBefore()) {
         if (tok.isComment()) {
-          chunks.add(new ReindentChunk(tok, tok));
+          chunks.add(new ReindentChunk(tok, tok, partialRange));
         }
       }
       if (startToken.getTok().getIndex() < javaInput.getkN()) {
-        chunks.add(new ReindentChunk(startToken.getTok(), endTok(endToken)));
+        chunks.add(new ReindentChunk(startToken.getTok(), endTok(endToken), partialRange));
       }
     }
     return chunks.build();
@@ -488,57 +512,12 @@ public final class JavaOutput extends Output {
     return min(endTok.getPosition() + endTok.length(), text.length());
   }
 
-  private void reindentLines(String text, int start, int end, int delta, List<Replacement> result) {
-    Iterator<Integer> lineOffsets = Newlines.lineOffsetIterator(text.substring(start, end));
-    while (lineOffsets.hasNext()) {
-      int pos = start + lineOffsets.next();
-      if (pos >= end) {
-        break;
-      }
-      if (pos > start && isInsideMultiLineToken(pos)) {
-        continue;
-      }
-      int lineWsEnd = skipHorizontalWhitespace(text, pos, end);
-      if (Newlines.hasNewlineAt(text, lineWsEnd) != -1) {
-        continue;
-      }
-      int lineInIndent = visualLength.applyAsInt(text.subSequence(pos, lineWsEnd));
-      int lineOutIndent = max(0, lineInIndent + delta);
-      emitIndentReplacement(text, pos, lineWsEnd, lineOutIndent, result);
-    }
-  }
-
-  private boolean isInsideMultiLineToken(int pos) {
-    Token tokAtNewline = javaInput.getPositionTokenMap().get(pos - 1);
-    if (tokAtNewline == null) {
-      return false;
-    }
-    Input.Tok realTok = tokAtNewline.getTok();
-    return pos - 1 >= realTok.getPosition() && pos < realTok.getPosition() + realTok.length();
-  }
-
   private static int lineIndentStart(String text, int pos) {
     int wsStart = pos;
     while (wsStart > 0 && isHorizontalWhitespace(text.charAt(wsStart - 1))) {
       wsStart--;
     }
     return Newlines.isLineStart(text, wsStart) ? wsStart : -1;
-  }
-
-  private static int skipHorizontalWhitespace(String text, int pos, int end) {
-    while (pos < end && isHorizontalWhitespace(text.charAt(pos))) {
-      pos++;
-    }
-    return pos;
-  }
-
-  private void emitIndentReplacement(
-      String text, int wsStart, int wsEnd, int targetIndent, List<Replacement> result) {
-    String newWs = indentFunction.apply(targetIndent);
-    if (wsEnd - wsStart != newWs.length()
-        || !text.regionMatches(wsStart, newWs, 0, newWs.length())) {
-      result.add(Replacement.create(wsStart, wsEnd, newWs));
-    }
   }
 
   private int outputIndent(Input.Tok tok, Map<Integer, Range<Integer>> kToJ) {

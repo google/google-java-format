@@ -75,6 +75,12 @@ public final class LayoutBuilder {
     return input;
   }
 
+  /// Returns the most recently consumed input token.
+  public Input.Token lastToken() {
+    Preconditions.checkState(tokenI > 0, "no token consumed yet");
+    return input.getTokens().get(tokenI - 1);
+  }
+
   public int depth() {
     return depth;
   }

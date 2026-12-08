@@ -17,10 +17,8 @@ package com.google.googlejavaformat.java;
 import static com.google.common.truth.Truth.assertThat;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
 
 import com.google.common.base.Joiner;
-import com.google.common.base.VerifyException;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ObjectArrays;
 import com.google.common.collect.Range;
@@ -145,16 +143,6 @@ public final class PartialFormattingTest {
         lines(
             "class Foo {",
             "  void m() {",
-            "    ImmutableList<Integer> ids = ImmutableList.builder()",
-            "    .add(1)",
-            "    .add(2)",
-            "    .build();",
-            "}}",
-            "");
-    String expectedNoReindent =
-        lines(
-            "class Foo {",
-            "  void m() {",
             "ImmutableList<Integer> ids = ImmutableList.builder()",
             ".add(1)",
             ".add(2)",
@@ -163,8 +151,6 @@ public final class PartialFormattingTest {
             "");
     int idx = input.indexOf("void");
     assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -186,17 +172,6 @@ public final class PartialFormattingTest {
             "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX,",
             "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX,",
             "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX> {",
-            "  void ",
-            "   m() ",
-            "   {",
-            "  }}",
-            "");
-    String expectedNoReindent =
-        lines(
-            "class Foo<",
-            "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX,",
-            "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX,",
-            "    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX> {",
             "void ",
             " m() ",
             " {",
@@ -204,8 +179,6 @@ public final class PartialFormattingTest {
             "");
     int idx = input.indexOf("class");
     assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -227,18 +200,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "class Test {",
-            "  int ",
-            "   xxx ",
-            "   = 1;",
-            "  int yyy = 1;",
-            "  int ",
-            "   zzz ",
-            "   = 1;",
-            "}",
-            "");
-    String expectedNoReindent =
-        lines(
-            "class Test {",
             "int ",
             " xxx ",
             " = 1;",
@@ -250,8 +211,6 @@ public final class PartialFormattingTest {
             "");
     int idx = input.indexOf("yyy");
     assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -409,12 +368,7 @@ public final class PartialFormattingTest {
 
   private static String doGetFormatReplacements(String input, int characterILo, int characterIHi)
       throws Exception {
-    return doGetFormatReplacements(input, characterILo, characterIHi, /* cleanup= */ true);
-  }
-
-  private static String doGetFormatReplacements(
-      String input, int characterILo, int characterIHi, boolean cleanup) throws Exception {
-    return new Formatter(JavaFormatterOptions.builder().cleanup(cleanup).build())
+    return new Formatter()
         .formatSource(input, ImmutableList.of(Range.closedOpen(characterILo, characterIHi + 1)));
   }
 
@@ -431,14 +385,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "class Foo{", //
-            "  int xxx;",
-            "  int yyy;",
-            "  int zzz;",
-            "}",
-            "");
-    String expectedNoReindent =
-        lines(
-            "class Foo{", //
             "int xxx;",
             "  int yyy;",
             "int zzz;",
@@ -446,7 +392,6 @@ public final class PartialFormattingTest {
             "");
 
     assertThat(formatMain(input, "-lines", "3")).isEqualTo(expectedOutput);
-    assertThat(formatMain(input, "--cleanup=false", "-lines", "3")).isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -462,14 +407,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "class Foo{", //
-            "  int xxx;",
-            "  int yyy;",
-            "  int zzz;",
-            "}",
-            "");
-    String expectedNoReindent =
-        lines(
-            "class Foo{", //
             "int xxx;",
             "  int yyy;",
             "  int zzz;",
@@ -477,7 +414,6 @@ public final class PartialFormattingTest {
             "");
 
     assertThat(formatMain(input, "-lines", "3:4")).isEqualTo(expectedOutput);
-    assertThat(formatMain(input, "--cleanup=false", "-lines", "3:4")).isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -500,21 +436,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {",
-            "  {",
-            "    // asd",
-            "    int x = 1;",
-            "    // asd",
-            "    int y = 2;",
-            "    // asd",
-            "    int z = 3;",
-            "    // asd",
-            "  }",
-            "}",
-            "",
-            "");
-    String expectedNoReindent =
-        lines(
-            "public class MyTest {",
             "{",
             "// asd",
             "int x = 1;",
@@ -529,7 +450,6 @@ public final class PartialFormattingTest {
             "");
 
     assertThat(formatMain(input, "-lines", "5")).isEqualTo(expectedOutput);
-    assertThat(formatMain(input, "--cleanup=false", "-lines", "5")).isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -552,21 +472,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {",
-            "  {",
-            "    // asd",
-            "    int x = 1;",
-            "    // asd",
-            "    int y = 2;",
-            "    // asd",
-            "    int z = 3;",
-            "    // asd",
-            "  }",
-            "}",
-            "",
-            "");
-    String expectedNoReindent =
-        lines(
-            "public class MyTest {",
             "{",
             "// asd",
             "int x = 1;",
@@ -581,7 +486,6 @@ public final class PartialFormattingTest {
             "");
 
     assertThat(formatMain(input, "-lines", "6")).isEqualTo(expectedOutput);
-    assertThat(formatMain(input, "--cleanup=false", "-lines", "6")).isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -604,21 +508,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {",
-            "  {",
-            "    // asd",
-            "    int x = 1;",
-            "    // asd",
-            "    int y = 2;",
-            "    // asd",
-            "    int z = 3;",
-            "    // asd",
-            "  }",
-            "}",
-            "",
-            "");
-    String expectedNoReindent =
-        lines(
-            "public class MyTest {",
             "{",
             "// asd",
             "int x = 1;",
@@ -633,7 +522,6 @@ public final class PartialFormattingTest {
             "");
 
     assertThat(formatMain(input, "-lines", "7")).isEqualTo(expectedOutput);
-    assertThat(formatMain(input, "--cleanup=false", "-lines", "7")).isEqualTo(expectedNoReindent);
   }
 
   @Test
@@ -781,14 +669,7 @@ public final class PartialFormattingTest {
     Main main = new Main(new PrintWriter(out, true), new PrintWriter(err, true), System.in);
     String[] args = {"-lines", "3:4", path.toString()};
     assertThat(main.format(args)).isEqualTo(0);
-    assertThat(out.toString()).isEqualTo(input.substring(4));
-
-    StringWriter outNoReindent = new StringWriter();
-    Main mainNoReindent =
-        new Main(new PrintWriter(outNoReindent, true), new PrintWriter(err, true), System.in);
-    assertThat(mainNoReindent.format("-lines", "3:4", "--cleanup=false", path.toString()))
-        .isEqualTo(0);
-    assertThat(outNoReindent.toString()).isEqualTo(input);
+    assertThat(out.toString()).isEqualTo(input);
   }
 
   @Test
@@ -811,22 +692,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {{",
-            "    int x = ",
-            "     1;",
-            "    int y =",
-            "        new Runnable() {",
-            "          void run() {",
-            "            System.err.println(42);",
-            "          }",
-            "        };",
-            "    int z = ",
-            "     1;",
-            "}}",
-            "",
-            "");
-    String expectedOutputNoReindent =
-        lines(
-            "public class MyTest {{",
             "int x = ",
             " 1;",
             "    int y =",
@@ -843,10 +708,8 @@ public final class PartialFormattingTest {
 
     String toFormat = "Runnable";
     int idx = input.indexOf(toFormat);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length()))
-        .isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length(), /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + toFormat.length());
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   @Test
@@ -869,22 +732,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {",
-            "  int x = ",
-            "   1;",
-            "  int y =",
-            "      new Runnable() {",
-            "        void run() {",
-            "          System.err.println(42);",
-            "        }",
-            "      };",
-            "  int z = ",
-            "   1;",
-            "}",
-            "",
-            "");
-    String expectedOutputNoReindent =
-        lines(
-            "public class MyTest {",
             "int x = ",
             " 1;",
             "  int y =",
@@ -901,10 +748,8 @@ public final class PartialFormattingTest {
 
     String toFormat = "Runnable";
     int idx = input.indexOf(toFormat);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length()))
-        .isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length(), /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + toFormat.length());
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   @Test
@@ -998,15 +843,6 @@ public final class PartialFormattingTest {
     }
     assertThat(startPositions).hasSize(3);
     assertThat(startPositions).isInStrictOrder();
-
-    ImmutableList<Replacement> replacementsWithReindent =
-        new Formatter().getFormatReplacements(input, ranges, /* reindent= */ true);
-    List<Integer> startPositionsWithReindent = new ArrayList<>();
-    for (Replacement replacement : replacementsWithReindent) {
-      startPositionsWithReindent.add(replacement.replaceRange().lowerEndpoint());
-    }
-    assertThat(startPositionsWithReindent).hasSize(5);
-    assertThat(startPositionsWithReindent).isInStrictOrder();
   }
 
   @Test
@@ -1035,15 +871,6 @@ public final class PartialFormattingTest {
     }
     assertThat(startPositions).hasSize(3);
     assertThat(startPositions).isInStrictOrder();
-
-    ImmutableList<Replacement> replacementsWithReindent =
-        new Formatter().getFormatReplacements(input, ranges, /* reindent= */ true);
-    List<Integer> startPositionsWithReindent = new ArrayList<>();
-    for (Replacement replacement : replacementsWithReindent) {
-      startPositionsWithReindent.add(replacement.replaceRange().lowerEndpoint());
-    }
-    assertThat(startPositionsWithReindent).hasSize(5);
-    assertThat(startPositionsWithReindent).isInStrictOrder();
   }
 
   private void testFormatLine(String input, String expectedOutput, int i) throws Exception {
@@ -1106,18 +933,6 @@ public final class PartialFormattingTest {
     String expectedOutput =
         lines(
             "public class MyTest {{",
-            "    if (true) {",
-            "      if (true) {",
-            "        System.err.println(\"Hello\");",
-            "      } else {",
-            "        System.err.println(\"Goodbye\");",
-            "      }",
-            "    }",
-            "}}",
-            "");
-    String expectedOutputNoReindent =
-        lines(
-            "public class MyTest {{",
             "if (true) {",
             "if (true) {",
             "        System.err.println(\"Hello\");",
@@ -1130,10 +945,8 @@ public final class PartialFormattingTest {
 
     String toFormat = "Hello";
     int idx = input.indexOf(toFormat);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length()))
-        .isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + toFormat.length(), /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + toFormat.length());
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   // regression test for b/b22196513
@@ -1346,20 +1159,6 @@ public final class PartialFormattingTest {
             "    switch (foo) {",
             "      case FOO:",
             "        f();",
-            "        break;",
-            "      case BAR:",
-            "        g();",
-            "        break;",
-            "    }",
-            "  }",
-            "}");
-    String expectedOutputNoReindent =
-        lines(
-            "class Test {",
-            "  {",
-            "    switch (foo) {",
-            "      case FOO:",
-            "        f();",
             "      break;",
             "      case BAR:", // we deliberately only format the first case
             "      g();",
@@ -1369,9 +1168,8 @@ public final class PartialFormattingTest {
             "}");
 
     int idx = input.indexOf("f()");
-    assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + 1);
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   // regression test for b/23349153
@@ -1408,20 +1206,12 @@ public final class PartialFormattingTest {
         lines(
             "class Test {{", //
             "    Object o = f();",
-            "    int x;",
-            "}}",
-            "");
-    String expectedOutputNoReindent =
-        lines(
-            "class Test {{", //
-            "    Object o = f();",
             "            int x;",
             "}}",
             "");
     int idx = input.indexOf("Object o");
-    assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + 1);
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   @Test
@@ -1437,20 +1227,12 @@ public final class PartialFormattingTest {
         lines(
             "class Test {{", //
             "    Object o = f();",
-            "    ;",
-            "}}",
-            "");
-    String expectedOutputNoReindent =
-        lines(
-            "class Test {{", //
-            "    Object o = f();",
             "            ;",
             "}}",
             "");
     int idx = input.indexOf("Object o");
-    assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + 1);
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   // Regression test for b/18479811
@@ -1478,6 +1260,15 @@ public final class PartialFormattingTest {
             "}}}",
             "");
 
+    String expectedFormatLine1WithBrace =
+        lines(
+            "class Test {{",
+            "    for (Integer x : Arrays.asList(1, 2, 3)) {",
+            "      System.err.println(x);",
+            "    }",
+            "  }}",
+            "");
+
     String expectedFormatLine1And2 =
         lines(
             "class Test {{",
@@ -1492,7 +1283,7 @@ public final class PartialFormattingTest {
       Range<Integer> range = Range.closedOpen(startOffset, startOffset + length);
       assertEquals(
           "bad output",
-          expectedFormatLine1And2,
+          length >= line1.length() ? expectedFormatLine1WithBrace : expectedFormatLine1,
           new Formatter().formatSource(input, ImmutableList.of(range)));
       assertEquals(
           "bad output",
@@ -1503,7 +1294,7 @@ public final class PartialFormattingTest {
     for (; length <= line1.length() + line2.length() + 2 * newline.length(); length++) {
       Range<Integer> range = Range.closedOpen(startOffset, startOffset + length);
       String output = new Formatter().formatSource(input, ImmutableList.of(range));
-      assertEquals("bad output", expectedFormatLine1And2, output);
+      assertEquals("bad output", expectedFormatLine1WithBrace, output);
       assertEquals(
           "bad output",
           expectedFormatLine1And2,
@@ -1540,12 +1331,13 @@ public final class PartialFormattingTest {
             "}}}",
             "");
 
-    String expectedFormatLine1And2 =
+    String expectedFormatLine1WithBrace =
         lines(
             "class Test {{", //
             "    for (Integer x : Arrays.asList(1, 2, 3)) {", //
             "      System.err.println(x);",
-            "}}}",
+            "    }",
+            "  }}",
             "");
 
     Formatter noReindentFormatter =
@@ -1557,7 +1349,7 @@ public final class PartialFormattingTest {
     for (start = nonWhitespaceLine2Start; start > (line2Start - newline.length()); start--) {
       Range<Integer> range = Range.closedOpen(start, nonWhitespaceLine2Start + newline.length());
       assertThat(new Formatter().formatSource(input, ImmutableList.of(range)))
-          .isEqualTo(expectedFormatLine1And2);
+          .isEqualTo(expectedFormatLine2);
       assertThat(noReindentFormatter.formatSource(input, ImmutableList.of(range)))
           .isEqualTo(expectedFormatLine2);
     }
@@ -1576,7 +1368,7 @@ public final class PartialFormattingTest {
     for (; start >= line1Start; start--) {
       Range<Integer> range = Range.closedOpen(start, line2Start);
       assertThat(new Formatter().formatSource(input, ImmutableList.of(range)))
-          .isEqualTo(expectedFormatLine1And2);
+          .isEqualTo(expectedFormatLine1WithBrace);
       assertThat(noReindentFormatter.formatSource(input, ImmutableList.of(range)))
           .isEqualTo(expectedFormatLine1);
     }
@@ -1612,37 +1404,13 @@ public final class PartialFormattingTest {
     };
     String[] expected = {
       "enum E {", //
-      "  ONE,",
-      "  TWO,",
-      "  THREE;",
-      "}",
-    };
-    String[] expectedNoReindent = {
-      "enum E {", //
       "ONE,",
       "  TWO,",
       "THREE;",
       "}",
     };
 
-    Path tmpdir = testFolder.newFolder().toPath();
-    Path path = tmpdir.resolve("Foo.java");
-    Files.write(path, lines(input).getBytes(UTF_8));
-
-    StringWriter out = new StringWriter();
-    StringWriter err = new StringWriter();
-
-    Main main = new Main(new PrintWriter(out, true), new PrintWriter(err, true), System.in);
-    String[] args = {"-lines", "3", path.toString()};
-    assertThat(main.format(args)).isEqualTo(0);
-    assertThat(out.toString()).isEqualTo(lines(expected));
-
-    StringWriter outNoReindent = new StringWriter();
-    Main mainNoReindent =
-        new Main(new PrintWriter(outNoReindent, true), new PrintWriter(err, true), System.in);
-    assertThat(mainNoReindent.format("-lines", "3", "--cleanup=false", path.toString()))
-        .isEqualTo(0);
-    assertThat(outNoReindent.toString()).isEqualTo(lines(expectedNoReindent));
+    assertThat(formatMain(lines(input), "-lines", "3")).isEqualTo(lines(expected));
   }
 
   @Test
@@ -1656,37 +1424,13 @@ public final class PartialFormattingTest {
     };
     String[] expected = {
       "class T {", //
-      "  final private int a = 0;",
-      "  private final int b = 0;",
-      "  final private int c = 0;",
-      "}",
-    };
-    String[] expectedNoReindent = {
-      "class T {", //
       "final private int a = 0;",
       "  private final int b = 0;",
       "final private int c = 0;",
       "}",
     };
 
-    Path tmpdir = testFolder.newFolder().toPath();
-    Path path = tmpdir.resolve("Foo.java");
-    Files.write(path, lines(input).getBytes(UTF_8));
-
-    StringWriter out = new StringWriter();
-    StringWriter err = new StringWriter();
-
-    Main main = new Main(new PrintWriter(out, true), new PrintWriter(err, true), System.in);
-    String[] args = {"-lines", "3", path.toString()};
-    assertThat(main.format(args)).isEqualTo(0);
-    assertThat(out.toString()).isEqualTo(lines(expected));
-
-    StringWriter outNoReindent = new StringWriter();
-    Main mainNoReindent =
-        new Main(new PrintWriter(outNoReindent, true), new PrintWriter(err, true), System.in);
-    assertThat(mainNoReindent.format("-lines", "3", "--cleanup=false", path.toString()))
-        .isEqualTo(0);
-    assertThat(outNoReindent.toString()).isEqualTo(lines(expectedNoReindent));
+    assertThat(formatMain(lines(input), "-lines", "3")).isEqualTo(lines(expected));
   }
 
   @Test
@@ -1746,12 +1490,6 @@ public final class PartialFormattingTest {
     String[] expected = {
       "class foo {{", //
       "    int a = 0;",
-      "    int c = 0;",
-      "}}",
-    };
-    String[] expectedNoReindent = {
-      "class foo {{", //
-      "    int a = 0;",
       "  int c = 0;",
       "}}",
     };
@@ -1759,10 +1497,6 @@ public final class PartialFormattingTest {
     int idx = in.indexOf(';');
     assertThat(new Formatter().formatSource(in, ImmutableList.of(Range.closedOpen(idx, idx))))
         .isEqualTo(lines(expected));
-    assertThat(
-            new Formatter(JavaFormatterOptions.builder().cleanup(false).build())
-                .formatSource(in, ImmutableList.of(Range.closedOpen(idx, idx))))
-        .isEqualTo(lines(expectedNoReindent));
   }
 
   // formatting trailing whitespace at the end of the line doesn't format the line on either side
@@ -1989,26 +1723,6 @@ public final class PartialFormattingTest {
             "  {",
             "    switch (foo) {",
             "      case FOO:",
-            "        f();",
-            "        break;",
-            "      case BAR:",
-            "        switch (bar) {",
-            "          case BAZ:",
-            "            h();",
-            "            break;",
-            "          case BOZ:",
-            "            i();",
-            "            break;",
-            "        }",
-            "    }",
-            "  }",
-            "}");
-    String expectedOutputNoReindent =
-        lines(
-            "class Test {",
-            "  {",
-            "    switch (foo) {",
-            "      case FOO:",
             "      f();",
             "      break;",
             "      case BAR:",
@@ -2025,9 +1739,8 @@ public final class PartialFormattingTest {
             "}");
 
     int idx = input.indexOf("h()");
-    assertThat(doGetFormatReplacements(input, idx, idx + 1)).isEqualTo(expectedOutput);
-    assertThat(doGetFormatReplacements(input, idx, idx + 1, /* cleanup= */ false))
-        .isEqualTo(expectedOutputNoReindent);
+    String output = doGetFormatReplacements(input, idx, idx + 1);
+    assertThat(output).isEqualTo(expectedOutput);
   }
 
   @Test
@@ -2094,45 +1807,12 @@ public final class PartialFormattingTest {
         .isEqualTo(commentExpected);
   }
 
-  @Test
-  public void verifyReindentReplacements() {
-    String text = "  a\n    b\n";
-    Replacement reindentA = Replacement.create(0, 2, "    ");
-    Replacement reindentB = Replacement.create(4, 8, "");
-    JavaOutput.verifyReindentReplacements(
-        text, ImmutableList.of(reindentA, reindentB), ImmutableList.of(reindentA, reindentB));
-
-    Replacement nonWhitespaceInput = Replacement.create(0, 3, "  ");
-    assertThrows(
-        VerifyException.class,
-        () ->
-            JavaOutput.verifyReindentReplacements(
-                text, ImmutableList.of(nonWhitespaceInput), ImmutableList.of(nonWhitespaceInput)));
-
-    Replacement nonWhitespaceOutput = Replacement.create(0, 2, "  x");
-    assertThrows(
-        VerifyException.class,
-        () ->
-            JavaOutput.verifyReindentReplacements(
-                text,
-                ImmutableList.of(nonWhitespaceOutput),
-                ImmutableList.of(nonWhitespaceOutput)));
-
-    Replacement format = Replacement.create(1, 6, "a\n  b");
-    assertThrows(
-        VerifyException.class,
-        () ->
-            JavaOutput.verifyReindentReplacements(
-                text, ImmutableList.of(reindentA), ImmutableList.of(reindentA, format)));
-  }
-
   /// Returns a text block with its `\n` line separators replaced by the separator under test.
   private String text(String textBlock) {
     return textBlock.replace("\n", newline);
   }
 
-  // b/24140798: re-indent enclosing blocks and statements while preserving line breaks outside
-  // -lines.
+  // b/24140798: wrapping a block in braces re-indents and reformats its misindented body.
   @Test
   public void reindentBracesAndBlocks() throws Exception {
     String input =
@@ -2160,19 +1840,18 @@ public final class PartialFormattingTest {
               void f() {
                 if (true) {
                   if (true) {
-                    /* comment */ int x =
-                        1 + 2;
+                    /* comment */ int x = 1 + 2;
                     int y = 3 + 4;
                   } else {
-                    int z =
-                        5 + 6;
+                    int z = 5 + 6;
                   }
                 }
               }
             }
             """);
 
-    assertThat(runFormatter(input, new String[] {"-lines", "7"})).isEqualTo(expectedOutput);
+    assertThat(runFormatter(input, new String[] {"-lines", "3", "-lines", "12"}))
+        .isEqualTo(expectedOutput);
   }
 
   @Test
@@ -2197,13 +1876,13 @@ public final class PartialFormattingTest {
               void f(int x) {
                 switch (x) {
                   case 1:
-                    int y = 1 + 2;
+                    int y = 1   +   2;
                     break;
                 }
               }
             }
             """);
-    assertThat(runFormatter(switchInput, new String[] {"-lines", "5"})).isEqualTo(switchExpected);
+    assertThat(runFormatter(switchInput, new String[] {"-lines", "3"})).isEqualTo(switchExpected);
 
     String enumInput =
         text(
@@ -2225,7 +1904,7 @@ public final class PartialFormattingTest {
               }
             }
             """);
-    assertThat(runFormatter(enumInput, new String[] {"-lines", "3"})).isEqualTo(enumExpected);
+    assertThat(runFormatter(enumInput, new String[] {"-lines", "2"})).isEqualTo(enumExpected);
 
     String moduleInput =
         text(
@@ -2243,7 +1922,7 @@ public final class PartialFormattingTest {
               requires java.sql;
             }
             """);
-    assertThat(runFormatter(moduleInput, new String[] {"-lines", "2"})).isEqualTo(moduleExpected);
+    assertThat(runFormatter(moduleInput, new String[] {"-lines", "1"})).isEqualTo(moduleExpected);
   }
 
   @Test
@@ -2268,15 +1947,14 @@ public final class PartialFormattingTest {
             class T {
               void f() {
                 if (true) {
-                  foo(
-                      1); bar(
-                      2);
+                  foo(1);
+                  bar(2);
                   int y = 1 + 2;
                 }
               }
             }
             """);
-    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "int y"))))
+    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "if (true) {"))))
         .isEqualTo(expectedOutput);
   }
 
@@ -2308,7 +1986,7 @@ public final class PartialFormattingTest {
               }
             }
             """);
-    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "int y"))))
+    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "if (true) {"))))
         .isEqualTo(expectedOutput);
   }
 
@@ -2331,14 +2009,16 @@ public final class PartialFormattingTest {
             """
             class T {
               void f() {
-                String s = \"""
-                  hello
-                  world\""";
-                int y = 1 + 2;
+                String s =
+                    \"""
+                    hello
+                    world\\
+                    \""";
+                int y = 1   +   2;
               }
             }
             """);
-    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "int y"))))
+    assertThat(new Formatter().formatSource(input, ImmutableList.of(rangeOf(input, "void f() {"))))
         .isEqualTo(expectedOutput);
   }
 
@@ -2360,9 +2040,8 @@ public final class PartialFormattingTest {
             """
             class T {
             \tvoid f() {
-            \t\tint x =
-            \t\t\t1;
-            \t\tint y = 2 + 3;
+            \t\tint x = 1;
+            \t\tint y = 2   +   3;
             \t}
             }
             """);
@@ -2371,7 +2050,7 @@ public final class PartialFormattingTest {
             JavaFormatterOptions.builder()
                 .style(JavaFormatterOptions.Style.builder().useTabs(true).build())
                 .build());
-    assertThat(tabFormatter.formatSource(input, ImmutableList.of(rangeOf(input, "int y"))))
+    assertThat(tabFormatter.formatSource(input, ImmutableList.of(rangeOf(input, "void f() {"))))
         .isEqualTo(expectedOutput);
   }
 
@@ -2394,23 +2073,7 @@ public final class PartialFormattingTest {
                 }
             }
             """);
-    String javadocExpected =
-        text(
-            """
-            class Outer {
-              /// Updated doc comment.
-              public static class HeaderRow {
-                public int field;
-
-                public void method() {
-                  int x =
-                      1
-                          + 2;
-                }
-              }
-            }
-            """);
-    assertThat(formatMain(javadocInput, "-lines", "2")).isEqualTo(javadocExpected);
+    assertThat(formatMain(javadocInput, "-lines", "2")).isEqualTo(javadocInput);
 
     // Editing a statement in one method next to a misindented sibling method.
     String siblingMethodInput =
@@ -2434,9 +2097,9 @@ public final class PartialFormattingTest {
                 int x = 1 + 2;
               }
 
-              void b() {
-                int y = 3   +   4;
-              }
+                void b() {
+                  int y = 3   +   4;
+                }
             }
             """);
     assertThat(formatMain(siblingMethodInput, "-lines", "3")).isEqualTo(siblingMethodExpected);
@@ -2457,21 +2120,7 @@ public final class PartialFormattingTest {
             }
             """);
     String firstPass = formatMain(input, "-lines", "3");
-    String expectedFirstPass =
-        text(
-            """
-            class T {
-              void f() {
-                if (true) {
-                  String s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-                  foo();;
-                }
-              }
-            }
-            """);
-    assertThat(firstPass).isEqualTo(expectedFirstPass);
-    // Formatting all lines touched by pass 1 changes the output again (not a fixed point).
-    String expectedSecondPass =
+    String expected =
         text(
             """
             class T {
@@ -2484,6 +2133,98 @@ public final class PartialFormattingTest {
               }
             }
             """);
-    assertThat(formatMain(firstPass, "-lines", "3:5")).isEqualTo(expectedSecondPass);
+    assertThat(firstPass).isEqualTo(expected);
+    // Formatting all lines touched by pass 1 is a fixed point.
+    assertThat(formatMain(firstPass, "-lines", "3:6")).isEqualTo(expected);
+  }
+
+  @Test
+  public void reindentDedentReflowsStringAndReordersModifiersInSinglePass() throws Exception {
+    String input =
+        text(
+            """
+            class T {
+                  static class Inner {
+                    final
+                    private String s = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau";;
+                  }
+            }
+            """);
+    String firstPass = formatMain(input, "-lines", "2");
+    String expected =
+        text(
+            """
+            class T {
+              static class Inner {
+                private final String s =
+                    "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho"
+                        + " sigma tau";
+              }
+            }
+            """);
+    assertThat(firstPass).isEqualTo(expected);
+    assertThat(formatMain(firstPass, "-lines", "2:6")).isEqualTo(expected);
+  }
+
+  @Test
+  public void reindentChainedElseBlockConvergesInSinglePass() throws Exception {
+    String input =
+        text(
+            """
+            class T {
+              void f(boolean b) {
+                  if (b) {
+                    a();
+                  } else {
+                    b();
+                  }
+              }
+            }
+            """);
+    String firstPass = formatMain(input, "-lines", "3");
+    String expected =
+        text(
+            """
+            class T {
+              void f(boolean b) {
+                if (b) {
+                  a();
+                } else {
+                  b();
+                }
+              }
+            }
+            """);
+    assertThat(firstPass).isEqualTo(expected);
+    assertThat(formatMain(firstPass, "-lines", "3:7")).isEqualTo(expected);
+  }
+
+  @Test
+  public void reindentClosingBraceOnlyActivatesEnclosingBlock() throws Exception {
+    String input =
+        text(
+            """
+            class T {
+              void f() {
+                if (true) {
+                      foo();
+                  }
+              }
+            }
+            """);
+    String firstPass = formatMain(input, "-lines", "5");
+    String expected =
+        text(
+            """
+            class T {
+              void f() {
+                if (true) {
+                  foo();
+                }
+              }
+            }
+            """);
+    assertThat(firstPass).isEqualTo(expected);
+    assertThat(formatMain(firstPass, "-lines", "4:5")).isEqualTo(expected);
   }
 }

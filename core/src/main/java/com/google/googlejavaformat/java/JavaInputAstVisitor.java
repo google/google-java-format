@@ -271,6 +271,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
 
   private final LayoutBuilder builder;
   private final ImmutableSet.Builder<Integer> markdownJavadocPositions;
+  private final ImmutableList.Builder<JavaOutput.BlockScope> blockScopes;
 
   private static final Indent.Const ZERO = Indent.Const.ZERO;
   private final int indentMultiplier;
@@ -306,10 +307,12 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   JavaInputAstVisitor(
       LayoutBuilder builder,
       int indentMultiplier,
-      ImmutableSet.Builder<Integer> markdownJavadocPositions) {
+      ImmutableSet.Builder<Integer> markdownJavadocPositions,
+      ImmutableList.Builder<JavaOutput.BlockScope> blockScopes) {
     this.builder = builder;
     this.indentMultiplier = indentMultiplier;
     this.markdownJavadocPositions = markdownJavadocPositions;
+    this.blockScopes = blockScopes;
     minusTwo = Indent.Const.make(-2, indentMultiplier);
     minusFour = Indent.Const.make(-4, indentMultiplier);
     plusTwo = Indent.Const.make(+2, indentMultiplier);
@@ -876,6 +879,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     }
     builder.space();
     tokenBreakTrailingComment("{", plusTwo);
+    int openK = lastTokenIndex();
     ArrayList<VariableTree> enumConstants = new ArrayList<>();
     ArrayList<Tree> members = new ArrayList<>();
     for (Tree member : node.getMembers()) {
@@ -943,6 +947,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       builder.blankLineWanted(BlankLineWanted.NO);
       markForPartialFormat();
       token("}", plusTwo);
+      recordBlockScope(openK);
       builder.close();
     }
     builder.guessToken(";");
@@ -1650,16 +1655,19 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     builder.close();
     builder.close();
     builder.close();
+    int openK = -1;
     if (node.getBody() == null) {
       token(";");
     } else {
       builder.space();
       builder.token("{", Doc.Token.RealOrImaginary.REAL, plusTwo, Optional.of(plusTwo));
+      openK = lastTokenIndex();
     }
     builder.close();
 
     if (node.getBody() != null) {
       methodBody(node);
+      recordBlockScope(openK);
     }
 
     return null;
@@ -2079,6 +2087,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     token(")");
     builder.space();
     tokenBreakTrailingComment("{", plusTwo);
+    int openK = lastTokenIndex();
     builder.blankLineWanted(BlankLineWanted.NO);
     builder.open(plusTwo);
     boolean afterFirstToken = false;
@@ -2096,6 +2105,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       markForPartialFormat();
     }
     token("}", plusFour);
+    recordBlockScope(openK);
   }
 
   @Override
@@ -2366,6 +2376,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       builder.open(ZERO);
       builder.open(plusTwo);
       tokenBreakTrailingComment("{", plusTwo);
+      int openK = lastTokenIndex();
       if (allowLeadingBlankLine == AllowLeadingBlankLine.NO) {
         builder.blankLineWanted(BlankLineWanted.NO);
       } else {
@@ -2382,6 +2393,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       }
       markForPartialFormat();
       token("}", plusTwo);
+      recordBlockScope(openK);
     }
   }
 
@@ -2876,6 +2888,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     } else {
       builder.open(plusTwo);
       token("{");
+      int openK = lastTokenIndex();
       builder.forcedBreak();
       Optional<Tree.Kind> previousDirective = Optional.empty();
       for (DirectiveTree directiveTree : node.getDirectives()) {
@@ -2892,6 +2905,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       builder.forcedBreak();
       markForPartialFormat();
       token("}");
+      recordBlockScope(openK);
     }
     return null;
   }
@@ -4006,9 +4020,11 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         builder.close();
       }
     } else {
+      int openK = -1;
       if (braces.isYes()) {
         builder.space();
         tokenBreakTrailingComment("{", plusTwo);
+        openK = lastTokenIndex();
         builder.open(ZERO);
       }
       builder.open(plusTwo);
@@ -4047,6 +4063,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       if (braces.isYes()) {
         builder.blankLineWanted(BlankLineWanted.NO);
         token("}", plusTwo);
+        recordBlockScope(openK);
         builder.close();
       }
     }
@@ -4198,6 +4215,16 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   private void markForPartialFormat() {
     if (!inExpression()) {
       builder.markForPartialFormat();
+    }
+  }
+
+  private int lastTokenIndex() {
+    return builder.lastToken().getTok().getIndex();
+  }
+
+  private void recordBlockScope(int openK) {
+    if (!inExpression()) {
+      blockScopes.add(new JavaOutput.BlockScope(openK, lastTokenIndex()));
     }
   }
 

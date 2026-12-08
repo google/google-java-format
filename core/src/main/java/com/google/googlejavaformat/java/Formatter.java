@@ -15,6 +15,7 @@
 package com.google.googlejavaformat.java;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableRangeSet;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
 import com.google.common.collect.Range;
@@ -93,13 +94,14 @@ public final class Formatter {
     return options;
   }
 
-  /// Construct a `Formatter` given a Java compilation unit. Parses the code; builds a [JavaInput]
-  /// and the corresponding [JavaOutput].
+  /// Formats the given [JavaInput] into `javaOutput` using `options`.
   ///
   /// @param javaInput the input, a Java compilation unit
-  /// @param javaOutput the [JavaOutput]
+  /// @param javaOutput the [JavaOutput] to populate
   /// @param options the [JavaFormatterOptions]
-  static void format(final JavaInput javaInput, JavaOutput javaOutput, JavaFormatterOptions options)
+  /// @return the brace-delimited block scopes encountered while visiting the compilation unit
+  static ImmutableList<JavaOutput.BlockScope> format(
+      final JavaInput javaInput, JavaOutput javaOutput, JavaFormatterOptions options)
       throws FormatterException {
     JCCompilationUnit unit = javaInput.getCompilationUnit();
     if (unit == null) {
@@ -115,9 +117,11 @@ public final class Formatter {
     }
     LayoutBuilder builder = new LayoutBuilder(javaInput, javaOutput);
     ImmutableSet.Builder<Integer> markdownJavadocPositions = ImmutableSet.builder();
+    ImmutableList.Builder<JavaOutput.BlockScope> blockScopes = ImmutableList.builder();
     // Output the compilation unit.
     JavaInputAstVisitor visitor =
-        new JavaInputAstVisitor(builder, options.indentationMultiplier(), markdownJavadocPositions);
+        new JavaInputAstVisitor(
+            builder, options.indentationMultiplier(), markdownJavadocPositions, blockScopes);
     visitor.scan(unit, null);
     builder.sync(javaInput.getText().length());
     builder.drain();
@@ -129,6 +133,7 @@ public final class Formatter {
             markdownJavadocPositions.build());
     LayoutSolver.format(doc, options.maxLineLength(), javaOutput, commentsHelper);
     javaOutput.flush();
+    return blockScopes.build();
   }
 
   static boolean errorDiagnostic(Diagnostic<?> input) {
@@ -189,25 +194,53 @@ public final class Formatter {
         Cleanups.enabledPasses(
             options.cleanup(), removeUnusedImports, options.reorderModifiers(), sortImports);
     Cleanups.Result cleaned = Cleanups.apply(input, characterRanges, options.style(), passes);
-    Edit formatted =
-        Edit.apply(
+    JavaOutput.FormatReplacements formatResult =
+        getFormatReplacementsWithReindent(
             cleaned.contents(),
-            getFormatReplacements(
-                cleaned.contents(),
-                cleaned.characterRanges(),
-                options.cleanup(),
-                cleaned.unit(),
-                cleaned.toks(),
-                cleaned.javaInput()));
-    if (reflowLongStrings) {
-      // Only reflow long strings in the requested ranges, mapped onto the formatted output.
-      return StringWrapper.wrap(
-          options.maxLineLength(),
-          formatted.contents(),
-          this,
-          formatted.mapRanges(cleaned.characterRanges()));
+            cleaned.characterRanges(),
+            options.cleanup(),
+            cleaned.unit(),
+            cleaned.toks(),
+            cleaned.javaInput());
+    Edit formatted = Edit.apply(cleaned.contents(), formatResult.replacements());
+    String result = formatted.contents();
+    ImmutableRangeSet<Integer> outputRanges = formatted.mapRanges(cleaned.characterRanges());
+    if (!formatResult.reindentedCharRanges().isEmpty()) {
+      RangeSet<Integer> expanded = TreeRangeSet.create(outputRanges);
+      expanded.addAll(formatted.mapRanges(formatResult.reindentedCharRanges().asRanges()));
+      outputRanges = ImmutableRangeSet.copyOf(expanded);
+      ImmutableSet<CleanupPass> reindentPasses =
+          Cleanups.enabledPasses(
+              options.cleanup(),
+              /* removeUnusedImports= */ false,
+              options.reorderModifiers(),
+              /* sortImports= */ false);
+      if (!reindentPasses.isEmpty()) {
+        Cleanups.Result postCleaned =
+            Cleanups.apply(result, expanded.asRanges(), options.style(), reindentPasses);
+        if (!postCleaned.contents().equals(result)) {
+          Edit reformatted =
+              Edit.apply(
+                  postCleaned.contents(),
+                  getFormatReplacementsWithReindent(
+                          postCleaned.contents(),
+                          postCleaned.characterRanges(),
+                          /* reindent= */ false,
+                          postCleaned.unit(),
+                          postCleaned.toks(),
+                          postCleaned.javaInput())
+                      .replacements());
+          result = reformatted.contents();
+          outputRanges = reformatted.mapRanges(postCleaned.characterRanges());
+        }
+      }
     }
-    return formatted.contents();
+    if (reflowLongStrings) {
+      // Only reflow long strings in the requested (and re-indented) ranges, mapped onto the
+      // formatted output.
+      return StringWrapper.wrap(options.maxLineLength(), result, this, outputRanges);
+    }
+    return result;
   }
 
   /// Formats an input string (a Java compilation unit) and fixes imports.
@@ -264,22 +297,17 @@ public final class Formatter {
   /// @throws FormatterException if the input string cannot be parsed
   public ImmutableList<Replacement> getFormatReplacements(
       String input, Collection<Range<Integer>> characterRanges) throws FormatterException {
-    return getFormatReplacements(input, characterRanges, /* reindent= */ false);
+    return getFormatReplacementsWithReindent(
+            input,
+            characterRanges,
+            /* reindent= */ false,
+            /* unit= */ null,
+            /* cachedToks= */ null,
+            /* cachedJavaInput= */ null)
+        .replacements();
   }
 
-  ImmutableList<Replacement> getFormatReplacements(
-      String input, Collection<Range<Integer>> characterRanges, boolean reindent)
-      throws FormatterException {
-    return getFormatReplacements(
-        input,
-        characterRanges,
-        reindent,
-        /* unit= */ null,
-        /* cachedToks= */ null,
-        /* cachedJavaInput= */ null);
-  }
-
-  private ImmutableList<Replacement> getFormatReplacements(
+  private JavaOutput.FormatReplacements getFormatReplacementsWithReindent(
       String input,
       Collection<Range<Integer>> characterRanges,
       boolean reindent,
@@ -303,13 +331,14 @@ public final class Formatter {
             new JavaCommentsHelper(lineSeparator, options, ImmutableSet.of()),
             options::indentString,
             options::visualLength);
+    ImmutableList<JavaOutput.BlockScope> blockScopes;
     try {
-      format(javaInput, javaOutput, options);
+      blockScopes = format(javaInput, javaOutput, options);
     } catch (FormattingError e) {
       throw new FormatterException(e.diagnostics());
     }
     RangeSet<Integer> tokenRangeSet = javaInput.characterRangesToTokenRanges(characterRanges);
-    return javaOutput.getFormatReplacements(tokenRangeSet, reindent);
+    return javaOutput.getFormatReplacementsWithReindent(tokenRangeSet, reindent, blockScopes);
   }
 
   /// Converts zero-indexed, [closed, open) line ranges in the given source file to character
