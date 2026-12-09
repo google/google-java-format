@@ -21,11 +21,19 @@ on:
         description: "version number for this release."
         required: true
 
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-maven-jars:
+    if: github.repository == 'google/google-java-format'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,49 +46,121 @@ jobs:
           java-version: 21
           distribution: "zulu"
           cache: "maven"
-          server-id: central
-          server-username: CI_DEPLOY_USERNAME
-          server-password: CI_DEPLOY_PASSWORD
           gpg-private-key: ${{ secrets.GPG_SIGNING_KEY }}
           gpg-passphrase: MAVEN_GPG_PASSPHRASE
 
-      - name: Bump Version Number
+      - name: Validate and bump version number
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          mvn --no-transfer-progress versions:set versions:commit -DnewVersion="${GITHUB_EVENT_INPUTS_VERSION}"
-          mvn --no-transfer-progress versions:set versions:commit -DnewVersion="${GITHUB_EVENT_INPUTS_VERSION}" -pl eclipse_plugin
+          set -euo pipefail
+          if [[ ! "${RELEASE_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid release version format: ${RELEASE_VERSION}" >&2
+            exit 1
+          fi
+          mvn --no-transfer-progress versions:set versions:commit -DnewVersion="${RELEASE_VERSION}"
+          mvn --no-transfer-progress versions:set versions:commit -DnewVersion="${RELEASE_VERSION}" -pl eclipse_plugin
           mvn tycho-versions:update-eclipse-metadata -pl eclipse_plugin
           git ls-files | grep -E '(pom.xml|MANIFEST.MF)$' | xargs git add
           git config --global user.email "${GITHUB_ACTOR}@users.noreply.github.com"
           git config --global user.name "${GITHUB_ACTOR}"
-          git commit -m "Release google-java-format ${GITHUB_EVENT_INPUTS_VERSION}"
-          git tag "v${GITHUB_EVENT_INPUTS_VERSION}"
-          echo "TARGET_COMMITISH=$(git rev-parse HEAD)" >> $GITHUB_ENV
-          git remote set-url origin https://${GITHUB_ACTOR}:${{ secrets.GITHUB_TOKEN }}@github.com/google/google-java-format.git
-        env:
-          GITHUB_EVENT_INPUTS_VERSION: ${{ github.event.inputs.version }}
+          git commit -m "Release google-java-format ${RELEASE_VERSION}"
+          git tag "v${RELEASE_VERSION}"
+          echo "TARGET_COMMITISH=$(git rev-parse HEAD)" >> "${GITHUB_ENV}"
 
-      - name: Deploy to Sonatype staging
+      - name: Authenticate to Google Cloud (OSS Exit Gate)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: "projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github"
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Clear stale Artifact Registry versions (version-scoped)
+        shell: bash
         env:
-          CI_DEPLOY_USERNAME: ${{ secrets.CI_DEPLOY_USERNAME }}
-          CI_DEPLOY_PASSWORD: ${{ secrets.CI_DEPLOY_PASSWORD }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-        run: mvn --no-transfer-progress -pl '!eclipse_plugin' -P sonatype-oss-release clean deploy -Dgpg.passphrase="${{ secrets.GPG_PASSPHRASE }}"
+          AR_PROJECT: "oss-exit-gate-prod"
+          AR_LOCATION: "us"
+          AR_REPO: "google-java-fmt--mavencentral"
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          packages_json="$(gcloud artifacts packages list \
+            --project="${AR_PROJECT}" --location="${AR_LOCATION}" --repository="${AR_REPO}" \
+            --format=json)"
+          for ar_pkg in "com.google.googlejavaformat:google-java-format" "com.google.googlejavaformat:google-java-format-parent"; do
+            existing_pkg="$(jq -r --arg pkg "${ar_pkg}" \
+              '.[] | select(.name == $pkg or (.name | endswith("/packages/" + $pkg)) or (.name | endswith("/packages/" + ($pkg | @uri)))) | .name' \
+              <<< "${packages_json}")"
+            if [ -n "${existing_pkg}" ]; then
+              existing_ver="$(gcloud artifacts versions list \
+                --project="${AR_PROJECT}" --location="${AR_LOCATION}" --repository="${AR_REPO}" \
+                --package="${ar_pkg}" --format=json | jq -r --arg ver "${RELEASE_VERSION}" \
+                  '.[] | select(.name == $ver or (.name | endswith("/versions/" + $ver)) or (.name | endswith("/versions/" + ($ver | @uri)))) | .name')"
+              if [ -n "${existing_ver}" ]; then
+                gcloud artifacts versions delete "${RELEASE_VERSION}" \
+                  --project="${AR_PROJECT}" --location="${AR_LOCATION}" --repository="${AR_REPO}" \
+                  --package="${ar_pkg}" --quiet
+              fi
+            fi
+          done
+
+      - name: Stage signed artifacts to OSS Exit Gate Artifact Registry
+        shell: bash
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mvn --no-transfer-progress -pl '!eclipse_plugin' -P sonatype-oss-release -Dbypass-oss-exit-gate=false clean deploy
+
+      - name: Upload OSS Exit Gate release manifest
+        shell: bash
+        env:
+          PKG_NAMESPACE: "com.google.googlejavaformat"
+          RELEASE_VERSION: ${{ inputs.version }}
+          MANIFEST_BUCKET: "gs://oss-exit-gate-prod-projects-bucket/google-java-fmt/mavencentral/manifests"
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          manifest="${RUNNER_TEMP}/manifest-google-java-format-${RELEASE_VERSION}-${RUN_ID}-${RUN_ATTEMPT}.json"
+          trap 'rm -f "${manifest}"' EXIT
+          jq -n \
+            --arg ns "${PKG_NAMESPACE}" \
+            --arg ver "${RELEASE_VERSION}" \
+            '{publish_all: false, publishing_groups: [{namespace: $ns, packages: [{name: "google-java-format-parent", version: $ver}, {name: "google-java-format", version: $ver}]}]}' \
+            > "${manifest}"
+          gcloud storage cp --if-generation-match=0 "${manifest}" \
+            "${MANIFEST_BUCKET}/manifest-google-java-format-${RELEASE_VERSION}-${RUN_ID}-${RUN_ATTEMPT}.json"
 
       - name: Build Eclipse plugin
-        run: mvn --no-transfer-progress -pl 'eclipse_plugin' verify gpg:sign -DskipTests=true -Dgpg.passphrase="${{ secrets.GPG_PASSPHRASE }}"
+        shell: bash
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mvn --no-transfer-progress -pl 'eclipse_plugin' verify gpg:sign -DskipTests=true
 
       - name: Push tag
-        run: |
-          git push origin "v${GITHUB_EVENT_INPUTS_VERSION}"
+        shell: bash
         env:
-          GITHUB_EVENT_INPUTS_VERSION: ${{ github.event.inputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          auth_b64="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+          echo "::add-mask::${auth_b64}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth_b64}" \
+            push origin "v${RELEASE_VERSION}"
 
       - name: Add Artifacts to Release Entry
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           draft: true
-          name: ${{ github.event.input.version }}
-          tag_name: "v${{ github.event.inputs.version }}"
+          name: ${{ inputs.version }}
+          tag_name: "v${{ inputs.version }}"
           target_commitish: ${{ env.TARGET_COMMITISH }}
           files: |
             core/target/google-java-format-*.jar
