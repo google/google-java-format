@@ -265,6 +265,65 @@ public class RemoveUnusedImportsTest {
         interface Test { private static void foo() {} }
         """,
       },
+      {
+        """
+        import java.util.ArrayList;
+        import java.util.List;
+        /** Uses ArrayList internally, not as a reference. */
+        class Test {
+          List<String> xs;
+        }
+        """,
+        """
+        import java.util.List;
+        /** Uses ArrayList internally, not as a reference. */
+        class Test {
+          List<String> xs;
+        }
+        """,
+      },
+      {
+        """
+        /** {@link ArrayList} */
+        package p;
+        import java.util.List;
+        import java.util.ArrayList;
+        """,
+        """
+        /** {@link ArrayList} */
+        package p;
+        import java.util.ArrayList;
+        """,
+      },
+      {
+        """
+        import java.util.ArrayList;
+        /** {@link Ar\u200BrayList} */
+        class Test {}
+        """,
+        """
+        import java.util.ArrayList;
+        /** {@link Ar\u200BrayList} */
+        class Test {}
+        """,
+      },
+      {
+        """
+        import java.util.ArrayList;
+        import java.util.Collection;
+        import java.util.Map;
+        import java.util.Set;
+        /// [ArrayList] [Map.Entry#foo(Collection\\[\\])]
+        class Test {}
+        """,
+        """
+        import java.util.ArrayList;
+        import java.util.Collection;
+        import java.util.Map;
+        /// [ArrayList] [Map.Entry#foo(Collection\\[\\])]
+        class Test {}
+        """,
+      },
     };
     ImmutableList.Builder<Object[]> builder = ImmutableList.builder();
     for (String[] inputAndOutput : inputsOutputs) {
@@ -273,6 +332,9 @@ public class RemoveUnusedImportsTest {
       String output = inputAndOutput[1];
       if (input.contains("import module") && Runtime.version().feature() < 25) {
         // TODO: cushon - remove this once the minimum supported JDK updates past 25
+        continue;
+      }
+      if (input.contains("/// ") && Runtime.version().feature() < 23) {
         continue;
       }
       String[] parameters = {

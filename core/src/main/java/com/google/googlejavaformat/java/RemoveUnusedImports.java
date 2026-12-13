@@ -21,9 +21,7 @@ import static com.google.googlejavaformat.java.Trees.getEndPosition;
 import static java.lang.Math.max;
 
 import com.google.common.base.CharMatcher;
-import com.google.common.collect.HashMultimap;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Multimap;
 import com.google.common.collect.Range;
 import com.google.googlejavaformat.Newlines;
 import com.sun.source.doctree.DocCommentTree;
@@ -31,12 +29,11 @@ import com.sun.source.doctree.ReferenceTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.ImportTree;
 import com.sun.source.tree.Tree;
-import com.sun.source.util.DocTreePath;
-import com.sun.source.util.DocTreePathScanner;
+import com.sun.source.util.DocTreeScanner;
+import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.api.JavacTrees;
-import com.sun.tools.javac.tree.DCTree;
 import com.sun.tools.javac.tree.DCTree.DCReference;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.JCCompilationUnit;
@@ -45,7 +42,7 @@ import com.sun.tools.javac.tree.JCTree.JCImport;
 import com.sun.tools.javac.util.Context;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import javax.tools.Diagnostic;
@@ -56,9 +53,7 @@ import org.jspecify.annotations.Nullable;
 /// nevertheless kept.
 public class RemoveUnusedImports {
 
-  // Visits an AST, recording all simple names that could refer to imported
-  // types and also any javadoc references that could refer to imported
-  // types (`@link`, `@see`, `@throws`, etc.)
+  // Visits an AST, removing any candidate imported simple names that appear as identifiers.
   //
   // No attempt is made to determine whether simple names occur in contexts
   // where they are type names, so there will be false positives. For example,
@@ -72,100 +67,101 @@ public class RemoveUnusedImports {
   // This is still reasonably effective in practice because type names differ
   // from other kinds of names in casing convention, and simple name
   // clashes between imported and declared types are rare.
-  private static class UnusedImportScanner extends TreePathScanner<Void, Void> {
+  private static final class UsedNameScanner extends TreeScanner<Void, Void> {
 
-    private final Set<String> usedNames = new LinkedHashSet<>();
-    private final Multimap<String, Range<Integer>> usedInJavadoc = HashMultimap.create();
-    final JavacTrees trees;
-    final DocTreeScanner docTreeSymbolScanner;
+    private final Set<String> remaining;
 
-    private UnusedImportScanner(JavacTrees trees) {
-      this.trees = trees;
-      docTreeSymbolScanner = new DocTreeScanner();
+    private UsedNameScanner(Set<String> remaining) {
+      this.remaining = remaining;
     }
 
     /// Skip the imports themselves when checking for usage.
     @Override
-    public Void visitImport(ImportTree importTree, Void usedSymbols) {
+    public Void visitImport(ImportTree importTree, Void unused) {
       return null;
     }
 
     @Override
     public Void visitIdentifier(IdentifierTree tree, Void unused) {
-      if (tree == null) {
-        return null;
+      if (tree != null) {
+        remaining.remove(tree.getName().toString());
       }
-      usedNames.add(tree.getName().toString());
       return null;
     }
 
     @Override
     public Void scan(Tree tree, Void unused) {
-      if (tree == null) {
+      if (tree == null || remaining.isEmpty()) {
         return null;
       }
-      scanJavadoc();
+      return super.scan(tree, null);
+    }
+  }
+
+  /// Scans javadoc comments for references to any remaining candidate imported simple names.
+  private static final class JavadocUsageScanner extends TreePathScanner<Void, Void> {
+
+    private final JavacTrees trees;
+    private final Set<String> remaining;
+    private final DocTreeSymbolScanner docTreeSymbolScanner;
+    private final ReferenceScanner referenceScanner;
+
+    private JavadocUsageScanner(JavacTrees trees, Set<String> remaining) {
+      this.trees = trees;
+      this.remaining = remaining;
+      this.docTreeSymbolScanner = new DocTreeSymbolScanner();
+      this.referenceScanner = new ReferenceScanner();
+    }
+
+    @Override
+    public Void visitImport(ImportTree importTree, Void unused) {
+      return null;
+    }
+
+    @Override
+    public Void scan(Tree tree, Void unused) {
+      if (tree == null || remaining.isEmpty()) {
+        return null;
+      }
+      TreePath path =
+          getCurrentPath() == null
+              ? new TreePath((JCCompilationUnit) tree)
+              : new TreePath(getCurrentPath(), tree);
+      DocCommentTree commentTree = trees.getDocCommentTree(path);
+      if (commentTree != null) {
+        docTreeSymbolScanner.scan(commentTree, null);
+      }
+      if (remaining.isEmpty()) {
+        return null;
+      }
       return super.scan(tree, null);
     }
 
-    private void scanJavadoc() {
-      if (getCurrentPath() == null) {
-        return;
-      }
-      DocCommentTree commentTree = trees.getDocCommentTree(getCurrentPath());
-      if (commentTree == null) {
-        return;
-      }
-      docTreeSymbolScanner.scan(new DocTreePath(getCurrentPath(), commentTree), null);
-    }
-
     // scan javadoc comments, checking for references to imported types
-    class DocTreeScanner extends DocTreePathScanner<Void, Void> {
-      @Override
-      public Void visitIdentifier(com.sun.source.doctree.IdentifierTree node, Void aVoid) {
-        return null;
-      }
-
+    private final class DocTreeSymbolScanner extends DocTreeScanner<Void, Void> {
       @Override
       public Void visitReference(ReferenceTree referenceTree, Void unused) {
         DCReference reference = (DCReference) referenceTree;
-        long basePos =
-            reference
-                .pos((DCTree.DCDocComment) getCurrentPath().getDocComment())
-                .getStartPosition();
-        // the position of trees inside the reference node aren't stored, but the qualifier's
-        // start position is the beginning of the reference node
         if (reference.qualifierExpression != null) {
-          new ReferenceScanner(basePos).scan(reference.qualifierExpression, null);
+          referenceScanner.scan(reference.qualifierExpression, null);
         }
         // Record uses inside method parameters. The javadoc tool doesn't use these, but
         // IntelliJ does.
         if (reference.paramTypes != null) {
           for (JCTree param : reference.paramTypes) {
-            // TODO(cushon): get start positions for the parameters
-            new ReferenceScanner(-1).scan(param, null);
+            referenceScanner.scan(param, null);
           }
         }
         return null;
       }
+    }
 
-      // scans the qualifier and parameters of a javadoc reference for possible type names
-      private class ReferenceScanner extends TreeScanner<Void, Void> {
-        private final long basePos;
-
-        ReferenceScanner(long basePos) {
-          this.basePos = basePos;
-        }
-
-        @Override
-        public Void visitIdentifier(IdentifierTree node, Void aVoid) {
-          usedInJavadoc.put(
-              node.getName().toString(),
-              basePos != -1
-                  ? Range.closedOpen((int) basePos, (int) basePos + node.getName().length())
-                  : null);
-          return super.visitIdentifier(node, null);
-        }
+    // scans the qualifier and parameters of a javadoc reference for possible type names
+    private final class ReferenceScanner extends TreeScanner<Void, Void> {
+      @Override
+      public Void visitIdentifier(IdentifierTree node, Void unused) {
+        remaining.remove(node.getName().toString());
+        return super.visitIdentifier(node, null);
       }
     }
   }
@@ -182,9 +178,29 @@ public class RemoveUnusedImports {
 
   static ImmutableList<Replacement> findUnusedImports(
       Context context, JCCompilationUnit unit, String contents) {
-    UnusedImportScanner scanner = new UnusedImportScanner(JavacTrees.instance(context));
-    scanner.scan(unit, null);
-    return buildReplacements(contents, unit, scanner.usedNames, scanner.usedInJavadoc);
+    if (unit.getImports().isEmpty()) {
+      return ImmutableList.of();
+    }
+    String packageName = unit.getPackageName() != null ? unit.getPackageName().toString() : null;
+    Set<String> remainingCandidates = new HashSet<>();
+    for (JCTree importTree : unit.getImports()) {
+      if (isModuleImport(importTree)) {
+        continue;
+      }
+      JCFieldAccess qualifiedIdentifier = getQualifiedIdentifier(importTree);
+      if (isAlwaysUnused(qualifiedIdentifier, packageName)
+          || qualifiedIdentifier.getIdentifier().contentEquals("*")) {
+        continue;
+      }
+      remainingCandidates.add(qualifiedIdentifier.getIdentifier().toString());
+    }
+    if (!remainingCandidates.isEmpty()) {
+      new UsedNameScanner(remainingCandidates).scan(unit, null);
+    }
+    if (!remainingCandidates.isEmpty()) {
+      new JavadocUsageScanner(JavacTrees.instance(context), remainingCandidates).scan(unit, null);
+    }
+    return buildReplacements(contents, unit, packageName, remainingCandidates);
   }
 
   private static JCCompilationUnit parse(Context context, String javaInput)
@@ -203,21 +219,24 @@ public class RemoveUnusedImports {
   private static ImmutableList<Replacement> buildReplacements(
       String contents,
       JCCompilationUnit unit,
-      Set<String> usedNames,
-      Multimap<String, Range<Integer>> usedInJavadoc) {
+      @Nullable String packageName,
+      Set<String> unusedSimpleNames) {
     ImmutableList.Builder<Replacement> replacements = ImmutableList.builder();
+    String sep = null;
     for (JCTree importTree : unit.getImports()) {
       if (isModuleImport(importTree)) {
         continue;
       }
-      String simpleName = getSimpleName(importTree);
-      if (!isUnused(unit, usedNames, usedInJavadoc, importTree, simpleName)) {
+      JCFieldAccess qualifiedIdentifier = getQualifiedIdentifier(importTree);
+      if (!isUnused(qualifiedIdentifier, packageName, unusedSimpleNames)) {
         continue;
       }
       // delete the import
       int endPosition = getEndPosition(importTree, unit);
       endPosition = max(CharMatcher.isNot(' ').indexIn(contents, endPosition), endPosition);
-      String sep = Newlines.guessLineSeparator(contents);
+      if (sep == null) {
+        sep = Newlines.guessLineSeparator(contents);
+      }
       if (endPosition + sep.length() < contents.length()
           && contents.subSequence(endPosition, endPosition + sep.length()).toString().equals(sep)) {
         endPosition += sep.length();
@@ -227,35 +246,29 @@ public class RemoveUnusedImports {
     return replacements.build();
   }
 
-  private static String getSimpleName(JCTree importTree) {
-    return getQualifiedIdentifier(importTree).getIdentifier().toString();
-  }
-
-  private static boolean isUnused(
-      JCCompilationUnit unit,
-      Set<String> usedNames,
-      Multimap<String, Range<Integer>> usedInJavadoc,
-      JCTree importTree,
-      String simpleName) {
-    JCFieldAccess qualifiedIdentifier = getQualifiedIdentifier(importTree);
+  private static boolean isAlwaysUnused(
+      JCFieldAccess qualifiedIdentifier, @Nullable String packageName) {
     String qualifier = qualifiedIdentifier.getExpression().toString();
     if (qualifier.equals("java.lang")) {
       return true;
     }
-    if (unit.getPackageName() != null && unit.getPackageName().toString().equals(qualifier)) {
+    if (packageName != null && packageName.equals(qualifier)) {
+      return true;
+    }
+    return false;
+  }
+
+  private static boolean isUnused(
+      JCFieldAccess qualifiedIdentifier,
+      @Nullable String packageName,
+      Set<String> unusedSimpleNames) {
+    if (isAlwaysUnused(qualifiedIdentifier, packageName)) {
       return true;
     }
     if (qualifiedIdentifier.getIdentifier().contentEquals("*")) {
       return false;
     }
-
-    if (usedNames.contains(simpleName)) {
-      return false;
-    }
-    if (usedInJavadoc.containsKey(simpleName)) {
-      return false;
-    }
-    return true;
+    return unusedSimpleNames.contains(qualifiedIdentifier.getIdentifier().toString());
   }
 
   private static final Method GET_QUALIFIED_IDENTIFIER_METHOD = getQualifiedIdentifierMethod();
