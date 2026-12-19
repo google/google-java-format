@@ -17,6 +17,6 @@ package com.google.googlejavaformat.java;
 /** Runs the Google Java formatter on the given code. */
 public class AospJavaFormatter extends JavaFormatterBase {
   public AospJavaFormatter() {
-    super(JavaFormatterOptions.builder().style(JavaFormatterOptions.Style.AOSP).build());
+    super(JavaFormatterOptions.Style.AOSP);
   }
 }

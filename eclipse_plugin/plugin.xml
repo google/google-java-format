@@ -30,4 +30,12 @@
          name="aosp-java-format">
    </javaFormatter>
    </extension>
+   <extension point="org.eclipse.ui.preferencePages">
+   <page
+         category="org.eclipse.jdt.ui.preferences.CodeStylePreferencePage"
+         class="com.google.googlejavaformat.java.FormatterPreferencePage"
+         id="com.google.googlejavaformat.java.FormatterPreferencePage"
+         name="google-java-format">
+   </page>
+   </extension>
 </plugin>
