@@ -1,0 +1,11 @@
+/** Tetsing. */
+public class Test // comment
+    implements Runnable, Cloneable {
+
+}
+
+class A // comment
+    extends B {}
+
+interface I // comment
+    extends J {}
