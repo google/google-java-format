@@ -700,6 +700,39 @@ class T {
     assertThat(formatted).isEqualTo(expected);
   }
 
+  @Test
+  public void textBlocksInConditionalExpressionsStartOnTheirOwnLine() throws Exception {
+    String input =
+        """
+        class TernaryBug {
+          String value(boolean flag) {
+            return flag ? \"\"\"
+                yes
+                \"\"\" : \"\"\"
+                no
+                \"\"\";
+          }
+        }
+        """;
+    String expected =
+        """
+        class TernaryBug {
+          String value(boolean flag) {
+            return flag
+                ?
+                    \"\"\"
+                    yes
+                    \"\"\"
+                :
+                    \"\"\"
+                    no
+                    \"\"\";
+          }
+        }
+        """;
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
   // Test that whitespace handling on text block lines only removes spaces, not other control
   // characters.
   @Test

@@ -741,12 +741,30 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     scan(node.getCondition(), null);
     builder.breakOp(" ");
     token("?");
-    builder.space();
+    boolean trueExpressionIsTextBlock = isTextBlock(node.getTrueExpression());
+    if (trueExpressionIsTextBlock) {
+      builder.open(plusFour);
+      builder.forcedBreak();
+    } else {
+      builder.space();
+    }
     scan(node.getTrueExpression(), null);
+    if (trueExpressionIsTextBlock) {
+      builder.close();
+    }
     builder.breakOp(" ");
     token(":");
-    builder.space();
+    boolean falseExpressionIsTextBlock = isTextBlock(node.getFalseExpression());
+    if (falseExpressionIsTextBlock) {
+      builder.open(plusFour);
+      builder.forcedBreak();
+    } else {
+      builder.space();
+    }
     scan(node.getFalseExpression(), null);
+    if (falseExpressionIsTextBlock) {
+      builder.close();
+    }
     builder.close();
     return null;
   }
@@ -1801,6 +1819,11 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   }
 
   private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
+
+  private boolean isTextBlock(ExpressionTree expression) {
+    return expression instanceof LiteralTree
+        && getSourceForNode(expression, getCurrentPath()).startsWith(TEXT_BLOCK_DELIMITER);
+  }
 
   private void visitTextBlock(String sourceForNode) {
     // Find the source code of the text block with incidental whitespace removed.
