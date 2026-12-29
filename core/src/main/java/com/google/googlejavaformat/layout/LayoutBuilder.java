@@ -22,7 +22,6 @@ import com.google.common.base.MoreObjects;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Predicate;
 import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.DiscreteDomain;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Range;
@@ -54,7 +53,6 @@ import java.util.Optional;
 /// [com.google.googlejavaformat.Doc] engine.
 public final class LayoutBuilder {
 
-  private static final DiscreteDomain<Integer> INTEGERS = DiscreteDomain.integers();
   private static final Indent.Const ZERO = Indent.Const.ZERO;
 
   private final Input input;
@@ -649,7 +647,8 @@ public final class LayoutBuilder {
         }
         case TokenOp tokenOp -> {
           Input.Tok tok = tokenOp.token().getTok();
-          Range<Integer> range = Range.singleton(tok.getIndex()).canonical(INTEGERS);
+          int k = tok.getIndex();
+          Range<Integer> range = Range.closedOpen(k, k + 1);
           appendLevel.add(
               tokenOp.linesIndentedToTokenStart().isPresent()
                   ? new Doc.Lines(tokenOp.linesIndentedToTokenStart().get(), range)

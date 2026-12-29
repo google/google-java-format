@@ -16,7 +16,6 @@ package com.google.googlejavaformat.layout;
 
 import static java.util.Objects.requireNonNull;
 
-import com.google.common.collect.DiscreteDomain;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Range;
 import com.google.googlejavaformat.CommentsHelper;
@@ -163,7 +162,7 @@ public sealed interface Doc
     }
 
     public Tok(Input.Tok tok) {
-      this(tok, Range.singleton(tok.getIndex()).canonical(DiscreteDomain.integers()));
+      this(tok, Range.closedOpen(tok.getIndex(), tok.getIndex() + 1));
     }
 
     /// Only the first line of a multi-line comment counts towards the width (more precisely, the
@@ -297,7 +296,8 @@ public sealed interface Doc
         if (r.isEmpty()) {
           continue;
         }
-        result = result.isEmpty() ? r : result.span(r).canonical(DiscreteDomain.integers());
+        // Child ranges are already closed-open, so span(r) is already canonical.
+        result = result.isEmpty() ? r : result.span(r);
       }
       return result;
     }
