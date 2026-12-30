@@ -323,7 +323,44 @@ public final class Formatter {
       javaInput.setCompilationUnit(unit);
     }
 
-    String lineSeparator = Newlines.guessLineSeparator(input);
+    var first = layout(javaInput, characterRanges, reindent);
+    if (!first.wrappedTrailingComment()) {
+      return first;
+    }
+
+    // The first line belongs to the preceding token. The continuation lines are leading
+    // comments on the next token, whose indentation can differ from the starting column.
+    Edit initial = Edit.apply(input, first.replacements());
+    List<Range<Integer>> ranges = new ArrayList<>();
+    int delta = 0;
+    for (Replacement replacement : first.replacements()) {
+      int from = replacement.replaceRange().lowerEndpoint() + delta;
+      int to = from + replacement.replacementString().length();
+      ranges.add(Range.closedOpen(from, to));
+      delta = to - replacement.replaceRange().upperEndpoint();
+    }
+    var next = layout(new JavaInput(initial.contents()), ranges, /* reindent= */ false);
+    // Reattaching a comment can pull in an unselected statement. Never expand a partial edit.
+    if (ranges.size() != next.replacements().size()) {
+      return first;
+    }
+    ImmutableList.Builder<Replacement> result = ImmutableList.builder();
+    for (int i = 0; i < ranges.size(); i++) {
+      Replacement updated = next.replacements().get(i);
+      if (!ranges.get(i).equals(updated.replaceRange())) {
+        return first;
+      }
+      result.add(
+          new Replacement(first.replacements().get(i).replaceRange(), updated.replacementString()));
+    }
+    return new JavaOutput.FormatReplacements(
+        result.build(), first.reindentedCharRanges(), next.wrappedTrailingComment());
+  }
+
+  private JavaOutput.FormatReplacements layout(
+      JavaInput javaInput, Collection<Range<Integer>> characterRanges, boolean reindent)
+      throws FormatterException {
+    String lineSeparator = Newlines.guessLineSeparator(javaInput.getText());
     JavaOutput javaOutput =
         new JavaOutput(
             lineSeparator,
