@@ -1,0 +1,21 @@
+class I1260 {
+  void check(int value) {
+    /* Check the input. */
+    switch (value) {
+      case 0:
+        {
+          /* Fall through is intentional. */
+          log();
+        }
+      default:
+        {
+          /* Nothing else to do. */
+          break;
+        }
+    }
+  }
+
+  void log() {
+    /* No logging here. */
+  }
+}
