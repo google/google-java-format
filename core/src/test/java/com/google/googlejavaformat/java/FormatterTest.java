@@ -45,6 +45,48 @@ public final class FormatterTest {
   @Rule public TemporaryFolder testFolder = new TemporaryFolder();
 
   @Test
+  public void separatesFileHeaderFromPackage() throws Exception {
+    Formatter formatter = new Formatter();
+    String header = "/* Copyright 2026 Example */\n";
+    String body = "package p;\n\nclass A {}\n";
+    String expected = header + "\n" + body;
+    assertThat(formatter.formatSource(header + body)).isEqualTo(expected);
+    assertThat(formatter.formatSource(expected)).isEqualTo(expected);
+    assertThat(formatter.formatSource(header.stripTrailing() + " " + body)).isEqualTo(expected);
+  }
+
+  @Test
+  public void keepsPackageDocumentationWithAnnotations() throws Exception {
+    String header = "// Copyright Example\n// Licensed under the Apache License\n";
+    String pkg = "/** Package documentation. */\n@Deprecated\npackage p;\n";
+    assertThat(new Formatter().formatSource(header + pkg)).isEqualTo(header + "\n" + pkg);
+    assertThat(new Formatter().formatSource(pkg)).isEqualTo(pkg);
+  }
+
+  @Test
+  public void doesNotSeparatePackageNotesFromPackage() throws Exception {
+    Formatter formatter = new Formatter();
+    String header = "// Copyright Example\n";
+    String documented = "/// Package documentation.\npackage p;\n";
+    assertThat(formatter.formatSource(header + documented)).isEqualTo(header + "\n" + documented);
+    String annotated = header + "\n// Package note\npackage p;\n";
+    assertThat(formatter.formatSource(annotated)).isEqualTo(annotated);
+    String block = "/* Copyright Example */\n";
+    String note = "// Package note\npackage p;\n";
+    assertThat(formatter.formatSource(block + note)).isEqualTo(block + "\n" + note);
+  }
+
+  @Test
+  public void separatesSpdxHeaderButNotOrdinaryComments() throws Exception {
+    Formatter formatter = new Formatter();
+    String pkg = "package p;\r\n";
+    String header = "// SPDX-License-Identifier: Apache-2.0\r\n";
+    assertThat(formatter.formatSource(header + pkg)).isEqualTo(header + "\r\n" + pkg);
+    String ordinary = "// See license details elsewhere.\r\n" + pkg;
+    assertThat(formatter.formatSource(ordinary)).isEqualTo(ordinary);
+  }
+
+  @Test
   public void testFormatAosp() throws Exception {
     // don't forget to misspell "long", or you will be mystified for a while
     String input =

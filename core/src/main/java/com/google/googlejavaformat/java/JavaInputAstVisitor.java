@@ -354,6 +354,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     recordMarkdownJavadocPosition(node);
     boolean afterFirstToken = false;
     if (node.getPackageName() != null) {
+      separateFileHeader();
       markForPartialFormat();
       visitPackage(node.getPackageName(), node.getPackageAnnotations());
       builder.forcedBreak();
@@ -387,6 +388,36 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     // set a partial format marker at EOF to make sure we can format the entire file
     markForPartialFormat();
     return null;
+  }
+
+  private static final Pattern FILE_HEADER =
+      Pattern.compile("(?im)^[ \\t/*]*(?:copyright\\b|spdx-license-identifier:|licensed under\\b)");
+
+  private void separateFileHeader() {
+    Input.Tok last = null;
+    int newlines = 0;
+    for (Input.Tok tok : builder.getInput().getTokens().getFirst().getToksBefore()) {
+      if (tok.isNewline()) {
+        newlines++;
+      }
+      if (!tok.isComment()) {
+        continue;
+      }
+      // Keep package documentation attached even on JDKs that predate Markdown comments.
+      if (tok.isJavadocComment() || tok.getText().startsWith("///")) {
+        break;
+      }
+      boolean continuation =
+          last != null && last.isSlashSlashComment() && tok.isSlashSlashComment() && newlines <= 1;
+      if (!continuation && !FILE_HEADER.matcher(tok.getText()).find()) {
+        break;
+      }
+      last = tok;
+      newlines = 0;
+    }
+    if (last != null) {
+      builder.endFileHeader(last);
+    }
   }
 
   private void handleModule(boolean afterFirstToken, CompilationUnitTree node) {

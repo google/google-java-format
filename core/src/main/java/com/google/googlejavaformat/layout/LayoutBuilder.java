@@ -63,6 +63,7 @@ public final class LayoutBuilder {
   private int inputPosition = Integer.MIN_VALUE;
   private int depth = 0;
   private int lastPartialFormatBoundary = -1;
+  private int fileHeaderEnd = -1;
 
   public LayoutBuilder(Input input, Output output) {
     this.input = input;
@@ -396,6 +397,12 @@ public final class LayoutBuilder {
     output.blankLine(getI(input.getTokens().get(tokenI)), wanted);
   }
 
+  /// Separates the file header from the next comment or token.
+  public void endFileHeader(Input.Tok lastComment) {
+    fileHeaderEnd = lastComment.getIndex();
+    output.blankLine(fileHeaderEnd + 1, BlankLineWanted.YES);
+  }
+
   /// Prevents comments before upcoming tokens from being hoisted into enclosing groups.
   public void fenceComments() {
     events.add(new FenceComments());
@@ -501,7 +508,7 @@ public final class LayoutBuilder {
                 tokenOp.plusIndentCommentsBefore(),
                 Optional.empty()));
         out.add(new TokOp(tokBefore));
-        if (tokBefore.isSlashSlashComment()) {
+        if (tokBefore.isSlashSlashComment() || tokBefore.getIndex() == fileHeaderEnd) {
           out.add(forcedLineBreak());
         }
         space = tokBefore.isSlashStarComment();
