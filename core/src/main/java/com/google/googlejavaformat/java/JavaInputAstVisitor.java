@@ -2377,9 +2377,9 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       }
     } else {
       builder.open(ZERO);
-      builder.open(plusTwo);
       tokenBreakTrailingComment("{", plusTwo);
       int openK = lastTokenIndex();
+      builder.open(plusTwo);
       if (allowLeadingBlankLine == AllowLeadingBlankLine.NO) {
         builder.blankLineWanted(BlankLineWanted.NO);
       } else {
