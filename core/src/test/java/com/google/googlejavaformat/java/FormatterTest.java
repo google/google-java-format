@@ -854,6 +854,51 @@ class T {
   }
 
   @Test
+  public void textBlockAfterReturn() throws Exception {
+    // https://github.com/google/google-java-format/issues/1258
+    String input =
+        """
+        class T {
+          String f() {
+            return \"""
+                lorem
+                ipsum
+                \""";
+          }
+
+          String g() {
+            return
+                \"""
+                lorem
+                ipsum
+                \""";
+          }
+        }
+        """;
+    String expected =
+        """
+        class T {
+          String f() {
+            return
+                \"""
+                lorem
+                ipsum
+                \""";
+          }
+
+          String g() {
+            return
+                \"""
+                lorem
+                ipsum
+                \""";
+          }
+        }
+        """;
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
   public void textBlockInHuggedLambda() throws Exception {
     String input =
         """

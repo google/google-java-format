@@ -1975,12 +1975,27 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   public Void visitReturn(ReturnTree node, Void unused) {
     sync(node);
     token("return");
-    if (node.getExpression() != null) {
-      builder.space();
-      scan(node.getExpression(), null);
+    ExpressionTree expression = node.getExpression();
+    if (expression != null) {
+      if (isTextBlock(expression)) {
+        // The opening delimiter of a text block always starts a new line (Google Java Style
+        // 4.8.9), so break after `return` like we do after `=` in a variable initializer.
+        builder.open(plusFour);
+        builder.forcedBreak();
+        scan(expression, null);
+        builder.close();
+      } else {
+        builder.space();
+        scan(expression, null);
+      }
     }
     token(";");
     return null;
+  }
+
+  private boolean isTextBlock(ExpressionTree expression) {
+    return expression.getKind() == STRING_LITERAL
+        && getSourceForNode(expression, getCurrentPath()).startsWith(TEXT_BLOCK_DELIMITER);
   }
 
   // TODO(cushon): is this worth special-casing?
