@@ -52,7 +52,9 @@ public final class JavaOutput extends Output {
 
   /// Formatting replacements together with any input character ranges promoted for re-indentation.
   record FormatReplacements(
-      ImmutableList<Replacement> replacements, ImmutableRangeSet<Integer> reindentedCharRanges) {}
+      ImmutableList<Replacement> replacements,
+      ImmutableRangeSet<Integer> reindentedCharRanges,
+      boolean wrappedTrailingComment) {}
 
   private final String lineSeparator;
   private final Input javaInput; // Used to follow along while emitting the output.
@@ -62,6 +64,7 @@ public final class JavaOutput extends Output {
   private final Map<Integer, BlankLineWanted> blankLines = new HashMap<>(); // Info on blank lines.
   private final RangeSet<Integer> partialFormatRanges = TreeRangeSet.create();
 
+  private final List<Integer> wrappedTrailingComments = new ArrayList<>();
   private final List<String> mutableLines = new ArrayList<>();
   private final int kN; // The number of tokens or comments in the input, excluding the EOF.
   private int iLine = 0; // Closest corresponding line number on input.
@@ -156,6 +159,13 @@ public final class JavaOutput extends Output {
       if ((sawNewlines && isComment(text)) || wanted.wanted().orElse(sawNewlines)) {
         ++newlinesPending;
       }
+    }
+    if (newlinesPending == 0
+        && !lineBuilder.isEmpty()
+        && text.startsWith("//")
+        && !text.startsWith("///")
+        && Newlines.containsBreaks(text)) {
+      wrappedTrailingComments.add(range.lowerEndpoint());
     }
     if (Newlines.isNewline(text)) {
       /*
@@ -373,7 +383,9 @@ public final class JavaOutput extends Output {
     }
 
     return new FormatReplacements(
-        ImmutableList.copyOf(result), ImmutableRangeSet.copyOf(reindentedCharRanges));
+        ImmutableList.copyOf(result),
+        ImmutableRangeSet.copyOf(reindentedCharRanges),
+        wrappedTrailingComments.stream().anyMatch(breakableRanges::contains));
   }
 
   private record ReindentChunk(Input.Tok startTok, Input.Tok endTok, Range<Integer> partialRange) {}

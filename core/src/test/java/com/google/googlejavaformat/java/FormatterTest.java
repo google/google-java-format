@@ -522,25 +522,26 @@ public final class FormatterTest {
 
   @Test
   public void wrapLineComment() throws Exception {
-    assertThat(
-            new Formatter()
-                .formatSource(
+    Formatter formatter = new Formatter();
+    String input =
 """
 class T {
   public static void main(String[] args) { // one long incredibly unbroken sentence moving from topic to topic so that no-one had a chance to interrupt;
   }
 }
-"""))
-        .isEqualTo(
+""";
+    String expected =
 """
 class T {
   public static void main(
       String[]
           args) { // one long incredibly unbroken sentence moving from topic to topic so that no-one
-                  // had a chance to interrupt;
+    // had a chance to interrupt;
   }
 }
-""");
+""";
+    assertThat(formatter.formatSource(input)).isEqualTo(expected);
+    assertThat(formatter.formatSource(expected)).isEqualTo(expected);
   }
 
   @Test

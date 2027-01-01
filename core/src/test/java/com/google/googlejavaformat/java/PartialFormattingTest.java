@@ -58,6 +58,21 @@ public final class PartialFormattingTest {
   }
 
   @Test
+  public void wrappedCommentDoesNotExpandIntoNextMember() throws Exception {
+    String input =
+        lines(
+            "class Test {",
+            "  int i; // " + "word ".repeat(22) + "end",
+            "    int     untouched;",
+            "}",
+            "");
+    int idx = input.indexOf("//");
+    String actual = doGetFormatReplacements(input, idx, idx + 1);
+    assertThat(actual).endsWith(lines("    int     untouched;", "}", ""));
+    assertThat(actual.indexOf("untouched")).isEqualTo(actual.lastIndexOf("untouched"));
+  }
+
+  @Test
   public void testGetFormatReplacements0() throws Exception {
     String input =
         lines(
