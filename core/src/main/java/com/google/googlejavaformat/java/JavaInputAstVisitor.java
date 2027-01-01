@@ -2224,11 +2224,13 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     boolean hasPermitsTypes = !permitsTypes.isEmpty();
     token(node.getKind() == Tree.Kind.INTERFACE ? "interface" : "class");
     builder.space();
+    // Open the level before the name, so that a trailing comment after the name is indented
+    // with the rest of the header.
+    builder.open(plusFour);
     visit(node.getSimpleName());
     if (!node.getTypeParameters().isEmpty()) {
       token("<");
     }
-    builder.open(plusFour);
     {
       if (!node.getTypeParameters().isEmpty()) {
         typeParametersRest(
