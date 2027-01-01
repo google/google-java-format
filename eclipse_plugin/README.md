@@ -4,6 +4,12 @@
 
 See https://github.com/google/google-java-format#eclipse
 
+## Maximum line length
+
+In Eclipse preferences, open **Java > Code Style > google-java-format** and set
+**Maximum line length** to match your build. The setting applies to the Google
+and AOSP formatters in the current workspace and defaults to 100 columns.
+
 ## Development
 
 ### Prerequisites

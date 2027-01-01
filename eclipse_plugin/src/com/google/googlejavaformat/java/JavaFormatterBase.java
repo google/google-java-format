@@ -16,25 +16,40 @@ package com.google.googlejavaformat.java;
 
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Range;
+import com.google.googlejavaformat.Doc;
+import com.google.googlejavaformat.java.JavaFormatterOptions.Style;
 import com.google.googlejavaformat.java.SnippetFormatter.SnippetKind;
 import java.util.ArrayList;
 import java.util.List;
+import org.eclipse.core.runtime.preferences.InstanceScope;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.formatter.CodeFormatter;
+import org.eclipse.jface.preference.IPreferenceStore;
 import org.eclipse.jface.text.IRegion;
 import org.eclipse.jface.text.Region;
 import org.eclipse.text.edits.MultiTextEdit;
 import org.eclipse.text.edits.ReplaceEdit;
 import org.eclipse.text.edits.TextEdit;
+import org.eclipse.ui.preferences.ScopedPreferenceStore;
 
 /** Runs the Google Java formatter on the given code. */
 public class JavaFormatterBase extends CodeFormatter {
 
-  private static final int INDENTATION_SIZE = 2;
-  private final JavaFormatterOptions formatterOptions;
+  static final String PLUGIN_ID = "google-java-format-eclipse-plugin";
+  static final String MAX_LINE_LENGTH = "maxLineLength";
+  static final int MAX_LINE_LENGTH_LIMIT = Doc.MAX_LINE_WIDTH - 1;
 
-  JavaFormatterBase(JavaFormatterOptions formatterOptions) {
-    this.formatterOptions = formatterOptions;
+  private static final int INDENTATION_SIZE = 2;
+  private final Style style;
+  private final IPreferenceStore preferences;
+
+  JavaFormatterBase(Style style) {
+    this(style, new ScopedPreferenceStore(InstanceScope.INSTANCE, PLUGIN_ID));
+  }
+
+  JavaFormatterBase(Style style, IPreferenceStore preferences) {
+    this.style = style;
+    this.preferences = preferences;
   }
 
   @Override
@@ -88,7 +103,7 @@ public class JavaFormatterBase extends CodeFormatter {
           throw new IllegalArgumentException(String.format("Unknown snippet kind: %d", kind));
       }
       List<Replacement> replacements =
-          new SnippetFormatter(formatterOptions)
+          new SnippetFormatter(formatterOptions())
               .format(
                   snippetKind, source, rangesFromRegions(regions), initialIndent, includeComments);
       if (idempotent(source, regions, replacements)) {
@@ -101,6 +116,15 @@ public class JavaFormatterBase extends CodeFormatter {
       // Do not format on errors.
       return null;
     }
+  }
+
+  private JavaFormatterOptions formatterOptions() {
+    int maxLineLength = preferences.getInt(MAX_LINE_LENGTH);
+    Style configuredStyle = style;
+    if (maxLineLength > 0 && maxLineLength <= MAX_LINE_LENGTH_LIMIT) {
+      configuredStyle = style.toBuilder().maxLineLength(maxLineLength).build();
+    }
+    return JavaFormatterOptions.builder().style(configuredStyle).build();
   }
 
   private List<Range<Integer>> rangesFromRegions(IRegion[] regions) {
